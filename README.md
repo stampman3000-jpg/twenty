@@ -23,7 +23,7 @@ Distributed under **GNU AGPL-3.0-or-later** — see [LICENSE](LICENSE) and [NOTI
   - Full **External Signal Processor (ESP)** with preamp, 12 dB/oct bandpass filter, YIN pitch-to-CV (Hz/V) tracker, envelope follower, and Schmitt S-trig extractor
   - **Polyphony** (Mono, 2, 4, 6, 8, 12 voices), **Unison** (1–4) with detune & stereo spread, **Analog Drift**, **2× / 4× / 8×** Kaiser half-band oversampling (default `4×`, zero-allocation live switching)
   - **Vocoder** (8/12/16/20 4-pole TPT bands with formant shift, Q, sibilance, attack/release), tempo-synced ping-pong **Stereo Delay**, and Dattorro **Plate Reverb**
-- **Two Standalone MPC Plugins (ARM32 + ARM64, 100% Sub-Tab Q-Link Coverage):**
+- **Two Standalone MPC Plugins (ARM32 + ARM64):**
   - **`Stampman3000 - VST - Twenty`** (Instrument, UID `TWNT`): full MIDI synth with all 56 factory presets (`Init (Normal)` + all 55 AT20V presets) and selectable `Ext Audio` source (`Audio In`, `Synth Self`, `Noise`) for self-modulating ESP/Vocoder patches.
   - **`Stampman3000 - VST - Twenty FX`** (Effect, UID `TWFX`): live stereo insert effect routing track audio directly into the ESP, `EXT SIGNAL IN`, Korg35/OTA filters, and Vocoder, with 22 FX/Vocoder/Audio-In/Self-Playing presets (`Filter FX` at Program 0).
 - **Three Faithful Vintage MS-20 Touchscreen Pages (`1280 × 628`):**
@@ -43,6 +43,30 @@ Requires **MPC OS 3.10.1 or later** (supports both 32-bit Gen1 MPC One / Live / 
    - `<drive>/VST2 Plugins/Stampman3000 - VST - Twenty/`
    - `<drive>/VST2 Plugins/Stampman3000 - VST - Twenty FX/`
 3. Restart your MPC. Load **Twenty** from **External Plugins** on a Plugin track, or **Twenty FX** as an Insert Effect on an Audio/Drum/Submix track.
+
+---
+
+## Q-Links
+
+On the MPC One, the Q-Link button cycles four columns. The four knobs, left to right, follow the controls listed for each bank below. On the MPC X, the same banks are the four columns of knobs, read top to bottom.
+
+### Program Mode — Twenty
+
+1. **Filter** — LPF Cutoff, LPF Peak, HPF Cutoff, HPF Peak
+2. **Envelope** — EG2 Attack, EG2 Decay, EG2 Sustain, EG2 Release
+3. **Oscillators** — VCO1 Level, VCO2 Level, VCO2 Pitch, VCO1 Pulse Width
+4. **Mod / FX** — MG Frequency, Delay Mix, Reverb Mix, Main Volume
+
+### Program Mode — Twenty FX
+
+1. **Filter** — LPF Cutoff, LPF Peak, HPF Cutoff, HPF Peak
+2. **External Signal Processor** — ESP Level, Low Cut, High Cut, Threshold
+3. **Delay** — On, Time, Feedback, Mix
+4. **Reverb** — On, Size, Damping, Mix
+
+**Screen Mode** follows the current SYNTH, PATCH, or EXT sub-tab. Tap Connect, Unpatch, and Clear All on PATCH and adjust Delay Tone on the EXT touch panel.
+
+Version 1.0.1 keeps the original parameter assignments for 1.0.0 presets, saved projects, and automation.
 
 ---
 

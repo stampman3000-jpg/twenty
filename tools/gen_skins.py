@@ -14,10 +14,6 @@ import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFEST_PATH = os.path.join(ROOT, "tools", "ui_layout_manifest.json")
-SKIN_DIRS = [
-    os.path.join(ROOT, "plugins", "at20_mpc", "skins"),
-    os.path.join(ROOT, "plugins", "at20_fx", "skins"),
-]
 
 
 class DupObj:
@@ -408,7 +404,7 @@ def make_qlink_dict(cols_top_to_bottom):
     return {f"Q-Link {i}": out[f"Q-Link {i}"] for i in range(1, 17)}
 
 
-def build_qlinks():
+def build_qlinks(*, is_fx=False):
     # Tab 1 SubTab 1 (SYNTH 1): Filters, VCO waves/levels, LPF Mod/MG, full EG2 ADSR
     t1_s1 = make_qlink_dict([
         [17, 18, 13, 14],  # LPF Cut, LPF Peak, HPF Cut, HPF Peak
@@ -417,31 +413,31 @@ def build_qlinks():
         [27, 28, 29, 30],  # EG2 Atk, EG2 Dec, EG2 Sus, EG2 Rel
     ])
 
-    # Tab 1 SubTab 2 (SYNTH 2): Remaining 15 SYNTH knobs + Main Volume (31/31 SYNTH coverage!)
+    # Tab 1 SubTab 2 (SYNTH 2): Remaining synth knobs and Main Volume
     t1_s2 = make_qlink_dict([
         [2,  3,  5,  6],   # VCO1 PW, VCO1 Scale, VCO2 Pitch, VCO2 Scale
         [7,  8,  11, 12],  # Portamento, Master Tune, FM MG/TExt, FM EG1/Ext
-        [15, 16, 26, 0],   # HPF MG Mod, HPF EG2 Mod, EG2 Hold, Main Volume
+        [15, 16, 26, -1],  # HPF MG Mod, HPF EG2 Mod, EG2 Hold
         [23, 24, 25, 0],   # EG1 Delay, EG1 Attack, EG1 Release, Main Volume
     ])
 
-    # Tab 2 SubTab 1 (PATCH 1): ESP, Wheel/MomSw, Patch Editor, Quick Filters + Clear
+    # Tab 2 SubTab 1 (PATCH 1): ESP, Wheel/MomSw, Patch Selectors, Quick Filters
     t2_s1 = make_qlink_dict([
         [31, 32, 33, 35],      # ESP Level, Low Cut, High Cut, Thresh
         [34, 67, 68, 0],       # ESP CV Adj, Ctrl Wheel, Mom Switch, Volume
-        [169, 170, 171, 172],  # Patch Out, Patch In, Connect, Disconnect
-        [17, 18, 13, 173],     # LPF Cut, LPF Peak, HPF Cut, Clear All
+        [169, 170, -1, -1],   # Patch Out, Patch In
+        [17, 18, 13, -1],     # LPF Cut, LPF Peak, HPF Cut
     ])
 
-    # Tab 2 SubTab 2 (PATCH 2): Direct Q-Link cable source selector for ALL 15 MS-20 patchbay input jacks + Clear All
+    # Tab 2 SubTab 2 (PATCH 2): Cable source selectors for all 15 input jacks
     t2_s2 = make_qlink_dict([
         [69, 70, 72, 73],  # In TOTAL, In FREQ, In HPF CUT, In LPF CUT
         [75, 76, 71, 74],  # In VCO2 CV, In VCO12 CV, In EXT SIG, In INIT GN
         [77, 81, 78, 82],  # In S/H CLK, In S/H IN, In MVCA CTL, In MVCA IN
-        [79, 80, 83, 173], # In EG1 TRG, In KBD TRG, In ESP IN, Clear All
+        [79, 80, 83, -1],  # In EG1 TRG, In KBD TRG, In ESP IN
     ])
 
-    # Tab 3 SubTab 1 (EXT 1): Voice/Unison, Analog/Oversample, full Delay, full Reverb
+    # Tab 3 SubTab 1 (EXT 1): Voice/Unison, Analog/Oversample, Delay, Reverb
     t3_s1 = make_qlink_dict([
         [36, 37, 38, 39],  # Voices, Unison, Uni Detune, Spread
         [42, 43, 44, 46],  # Filter Rev, Analog Drift, MG Clock, Oversample
@@ -449,33 +445,30 @@ def build_qlinks():
         [63, 64, 65, 66],  # Reverb On, Rev Size, Rev Damp, Rev Mix
     ])
 
-    # Tab 3 SubTab 2 (EXT 2): Priority/Retrig/Bend/Out, Ext Audio/Delay Tone, ALL 10 Vocoder params + Volume (31/31 EXT coverage!)
+    # Tab 3 SubTab 2 (EXT 2): Performance, vocoder setup and shaping, input and volume.
+    # Delay Tone is available on the touch panel beside the other delay controls.
     t3_s2 = make_qlink_dict([
         [40, 41, 45, 47],  # Priority, Retrigger, Bend Range, Output dB
-        [48, 61, 49, 50],  # Ext Audio, Delay Tone, Vocoder On, Voc Bands
-        [51, 52, 53, 56],  # Voc Input, Voc Formant, Voc Reso, Voc Sibil
-        [54, 55, 57, 0],   # Voc Attack, Voc Release, Voc Mix, Main Volume
+        [49, 50, 51, 52],  # Voc On, Voc Bands, Voc Input, Voc Formant
+        [53, 54, 55, 57],  # Voc Resonance, Voc Attack, Voc Release, Voc Mix
+        [48, 56, -1, 0],   # Ext Audio, Voc Sibilance, unassigned, Main Volume
     ])
 
-    # Program Mode Q-Links (Track mode): immediate performance access
-    prog_q = {
-        "Q-Link 1":  17,  # LPF Cutoff
-        "Q-Link 2":  18,  # LPF Peak
-        "Q-Link 3":  13,  # HPF Cutoff
-        "Q-Link 4":  14,  # HPF Peak
-        "Q-Link 5":  20,  # LPF EG2 Mod
-        "Q-Link 6":  27,  # EG2 Attack
-        "Q-Link 7":  28,  # EG2 Decay
-        "Q-Link 8":  30,  # EG2 Release
-        "Q-Link 9":  9,   # VCO1 Level
-        "Q-Link 10": 10,  # VCO2 Level
-        "Q-Link 11": 5,   # VCO2 Pitch
-        "Q-Link 12": 2,   # VCO1 PW
-        "Q-Link 13": 22,  # MG Freq
-        "Q-Link 14": 62,  # Delay Mix
-        "Q-Link 15": 66,  # Reverb Mix
-        "Q-Link 16": 0,   # Main Volume
-    }
+    # Program Mode also banks in columns on a four-knob MPC.
+    if is_fx:
+        prog_q = make_qlink_dict([
+            [17, 18, 13, 14],  # LPF Cut, LPF Peak, HPF Cut, HPF Peak
+            [31, 32, 33, 35],  # ESP Level, Low Cut, High Cut, Thresh
+            [58, 59, 60, 62],  # Delay On, Delay Time, Delay Fbk, Delay Mix
+            [63, 64, 65, 66],  # Reverb On, Rev Size, Rev Damp, Rev Mix
+        ])
+    else:
+        prog_q = make_qlink_dict([
+            [17, 18, 13, 14],  # LPF Cut, LPF Peak, HPF Cut, HPF Peak
+            [27, 28, 29, 30],  # EG2 Attack, EG2 Decay, EG2 Sustain, EG2 Release
+            [9,  10, 5,  2],   # VCO1 Level, VCO2 Level, VCO2 Pitch, VCO1 PW
+            [22, 62, 66, 0],   # MG Freq, Delay Mix, Reverb Mix, Main Volume
+        ])
 
     return {
         "version": 4,
@@ -500,11 +493,11 @@ def main():
         manifest = json.load(fh)
 
     tui = build_tui(manifest)
-    qlinks = build_qlinks()
     tui_str = dump_mpc_json(tui) + "\n"
-    ql_str = dump_mpc_json(qlinks) + "\n"
 
-    for d in SKIN_DIRS:
+    for plugin in ("at20_mpc", "at20_fx"):
+        d = os.path.join(ROOT, "plugins", plugin, "skins")
+        ql_str = dump_mpc_json(build_qlinks(is_fx=plugin == "at20_fx")) + "\n"
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "TUI.json"), "w", encoding="utf-8") as fh:
             fh.write(tui_str)

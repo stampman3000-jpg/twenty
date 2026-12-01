@@ -9,6 +9,9 @@ AT20V_UPSTREAM="${AT20V_UPSTREAM:-$ROOT/third_party/audio_tools}"
 BUILD_TMP="$ROOT/build_tests"
 mkdir -p "$BUILD_TMP"
 
+echo "== Q-Link map validation =="
+python3 "$ROOT/tests/test_qlinks.py"
+
 echo "== 1/4: DSP, Patchbay & 56-Preset Validation Suite =="
 clang++ -std=c++17 -O2 -Wall -Wextra "$ROOT/tests/validate_dsp.cpp" -o "$BUILD_TMP/validate_dsp"
 "$BUILD_TMP/validate_dsp"

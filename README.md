@@ -2,6 +2,7 @@
 
 [![MPC Plugins](https://mpcplugins.github.io/badge/twenty.svg)](https://thediskking.com/plugins/twenty/)
 [![MPC Plugins](https://mpcplugins.github.io/badge/twenty-fx.svg)](https://thediskking.com/plugins/twenty-fx/)
+[![CI](https://github.com/stampman3000-jpg/twenty/actions/workflows/ci.yml/badge.svg)](https://github.com/stampman3000-jpg/twenty/actions/workflows/ci.yml)
 
 ![Twenty](screenshots/twenty.png)
 ![Twenty FX](screenshots/twenty-fx.png)

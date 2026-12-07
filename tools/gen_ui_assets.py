@@ -3,6 +3,7 @@
 
 Generates:
   - Panel artwork for Page 1 (SYNTH), Page 2 (PATCHBAY/ESP), Page 3 (EXTENSIONS)
+  - Sounds instrument browser tile for Twenty
   - Fluted vintage MS-20 rotary knob filmstrips (pots + multi-way selectors)
   - 28-frame chrome 1/4" jack + 6-color numbered cable plug filmstrip
   - Glowing red LED filmstrips, control wheel strip, tactile action buttons, alpha=4 hit plates
@@ -19,8 +20,9 @@ import sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+INSTRUMENT_SKIN_DIR = os.path.join(ROOT, "plugins", "at20_mpc", "skins")
 SKIN_DIRS = [
-    os.path.join(ROOT, "plugins", "at20_mpc", "skins"),
+    INSTRUMENT_SKIN_DIR,
     os.path.join(ROOT, "plugins", "at20_fx", "skins"),
 ]
 MANIFEST_PATH = os.path.join(ROOT, "tools", "ui_layout_manifest.json")
@@ -973,7 +975,34 @@ def save_to_all_skins(filename, img):
         img.save(os.path.join(d, filename), optimize=True)
 
 
+def make_sounds_tile():
+    """Draw the 270 × 110 tile used by Sounds > Instruments."""
+    w, h = 270, 110
+    img = make_metal_canvas(w * SS, h * SS)
+    dr = ImageDraw.Draw(img)
+    dr.line([(22 * SS, 24 * SS), (66 * SS, 24 * SS)], fill=ACCENT_GOLD, width=2 * SS)
+    draw_text(img, "Twenty", 21 * SS, 49 * SS, 35 * SS, align="left", cond=0.95, track=0.015)
+    draw_text(img, "SEMI-MODULAR SYNTH", 22 * SS, 78 * SS, 10.5 * SS,
+              fill=INK_DIM, align="left", cond=0.94, track=0.06)
+
+    dr.rounded_rectangle([171 * SS, 21 * SS, 250 * SS, 88 * SS], radius=6 * SS,
+                         fill=PANEL_INSET, outline=(64, 65, 68, 255), width=SS)
+    draw_symbol(dr, "tri", 193 * SS, 42 * SS, 19 * SS, fill=INK_DIM)
+    draw_symbol(dr, "square", 228 * SS, 42 * SS, 19 * SS, fill=INK_DIM)
+    cable = [(188 + t, 65 + 12 * math.sin(math.pi * t / 45)) for t in range(46)]
+    dr.line([(round(x * SS), round(y * SS)) for x, y in cable], fill=ACCENT_RED, width=3 * SS)
+    for x in (188, 233):
+        dr.ellipse([(x - 5) * SS, 60 * SS, (x + 5) * SS, 70 * SS],
+                   fill=BG_BASE, outline=INK_DIM, width=SS)
+        dr.ellipse([(x - 2) * SS, 63 * SS, (x + 2) * SS, 67 * SS], fill=ACCENT_GOLD)
+    return img.resize((w, h), Image.LANCZOS).convert("RGB")
+
+
 def main():
+    browser_images = os.path.join(INSTRUMENT_SKIN_DIR, "browser_images")
+    os.makedirs(browser_images, exist_ok=True)
+    make_sounds_tile().save(os.path.join(browser_images, "soundsmode.png"), optimize=True)
+
     print("Rendering Page 1 (SYNTH PANEL)...")
     bg1, m1 = build_page1()
     save_to_all_skins("bg_synth.png", bg1)

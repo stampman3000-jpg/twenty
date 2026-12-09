@@ -118,7 +118,9 @@ struct DelayLine
     inline float tapInt (int d) const
     {
         const int N = (int) buf.size();
-        int r = (w - d) % N; if (r < 0) r += N;
+        int r = w - d;
+        if (r < 0) r += N;
+        if ((unsigned) r >= (unsigned) N) { r %= N; if (r < 0) r += N; }
         return buf[(size_t) r];
     }
     void clear() { std::fill (buf.begin(), buf.end(), 0.0f); }
@@ -129,11 +131,25 @@ struct DelayLine
 class StereoDelay
 {
 public:
-    void prepare (float sampleRate) { fs = sampleRate; l.prepare ((int) (fs * 4.1f)); r.prepare ((int) (fs * 4.1f)); time.reset (fs * 0.375f); time.setTime (0.08f, fs); }
+    void prepare (float sampleRate)
+    {
+        fs = sampleRate;
+        l.prepare ((int) (fs * 4.1f));
+        r.prepare ((int) (fs * 4.1f));
+        time.reset (fs * 0.375f);
+        time.setTime (0.08f, fs);
+        hpL.setCutoff (90.0f, fs);
+        hpR.G = hpL.G;
+        lastTone = -1.0f;
+    }
     void process (float* L, float* R, int n, float seconds, float feedback, float tone, float mix)
     {
-        lpL.setCutoff (1500.0f + 14000.0f * tone * tone, fs); lpR.setCutoff (1500.0f + 14000.0f * tone * tone, fs);
-        hpL.setCutoff (90.0f, fs); hpR.setCutoff (90.0f, fs);
+        if (tone != lastTone)
+        {
+            lpL.setCutoff (1500.0f + 14000.0f * tone * tone, fs);
+            lpR.G = lpL.G;
+            lastTone = tone;
+        }
         const float target = clampf (seconds * fs, 4.0f, fs * 4.0f);
         for (int i = 0; i < n; ++i)
         {
@@ -152,7 +168,7 @@ public:
     void restart() { l.restart(); r.restart(); lpL.reset(); lpR.reset(); hpL.reset(); hpR.reset(); time.reset (fs * 0.375f); }
 private:
     DelayLine l, r; OnePoleLP lpL, lpR, hpL, hpR; Smoother time;
-    float fs = 48000.0f;
+    float fs = 48000.0f, lastTone = -1.0f;
 };
 
 // Reverb de placa de Dattorro ("Effect Design Part 1", 1997), tiempos escalados desde 29761 Hz.
@@ -189,11 +205,12 @@ public:
         const float decay = 0.45f + 0.5f * clampf (size, 0.0f, 1.0f);
         const float damping = 0.05f + 0.75f * clampf (damp, 0.0f, 1.0f);
         const float bw = 0.9995f;
+        const int preDelay = (int) (fs * 0.012f);
         for (int i = 0; i < n; ++i)
         {
             const float x = 0.5f * (L[i] + R[i]);
             pre.push (x);
-            float v = pre.tapInt ((int) (fs * 0.012f));
+            float v = pre.tapInt (preDelay);
             bwState += bw * (v - bwState); v = bwState;
             const float coef[4] = { 0.75f, 0.75f, 0.625f, 0.625f };
             for (int k = 0; k < 4; ++k) v = allpass (inAp[k], inLen[k], v, coef[k]);

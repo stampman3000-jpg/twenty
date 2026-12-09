@@ -86,6 +86,25 @@ def make_preset_values(knobs, settings, cables):
             vals[PARAM_INDEX[k]] = 2.0 if int(round(float(v))) >= 1 else 1.0
         elif k in PARAM_INDEX:
             vals[PARAM_INDEX[k]] = float(v)
+
+    # MPC Cortex-A17 CPU safety for polyphonic / unison presets:
+    # - Cap polyphony at 4 voices (choice index <= 2: 0=Mono, 1=2, 2=4, 3=6, 4=8, 5=12)
+    # - Cap total active voices (voices * unison) at 4 so pads/choirs never spike CPU
+    # - Default any multi-voice preset (> 1 active voice) to 2x oversampling (quality = 0.0)
+    voice_counts = [1, 2, 4, 6, 8, 12]
+    v_idx = max(0, min(5, int(round(vals[PARAM_INDEX["voices"]]))))
+    u_idx = max(0, min(3, int(round(vals[PARAM_INDEX["unison"]]))))
+    if v_idx > 2:
+        v_idx = 2
+        vals[PARAM_INDEX["voices"]] = 2.0
+    v_cnt = voice_counts[v_idx]
+    u_cnt = u_idx + 1
+    while v_cnt * u_cnt > 4 and u_idx > 0:
+        u_idx -= 1
+        u_cnt = u_idx + 1
+    vals[PARAM_INDEX["unison"]] = float(u_idx)
+    if v_cnt * u_cnt > 1:
+        vals[PARAM_INDEX["quality"]] = 0.0
     for cb in cables:
         dst = cb.get("dst", "")
         src = cb.get("src", "")

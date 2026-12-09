@@ -3,5 +3,13 @@
 
 #include "../../../bridge/AT20Plugin.h"
 
-using AT20FxPlugin = at20::AT20Plugin<true>;
-MPC_PLUGIN_ENTRY(AT20FxPlugin)
+extern "C" MPC_EXPORT AEffect* VSTPluginMain (audioMasterCallback host)
+{
+    return at20::createAT20Effect<true> (host);
+}
+#if defined(__APPLE__)
+extern "C" MPC_EXPORT AEffect* main_macho (audioMasterCallback host)
+{
+    return VSTPluginMain (host);
+}
+#endif

@@ -140,6 +140,11 @@ int main (int argc, char** argv)
         const int vis5Restored = (int) std::lround (fx->getParameter (fx, 99 + 5) * 27.0f);
         check (vis5Restored == vis5Conn, "Chunk restore recovers exact patch cable & color");
 
+        // MPC Sounds browser sends effSetProgram immediately after effSetChunk: verify state is preserved.
+        fx->dispatcher (fx, effSetProgram, 0, 0, nullptr, 0.0f);
+        const int vis5AfterStomp = (int) std::lround (fx->getParameter (fx, 99 + 5) * 27.0f);
+        check (vis5AfterStomp == vis5Conn, "Immediate effSetProgram after effSetChunk is ignored");
+
         std::this_thread::sleep_for (std::chrono::milliseconds (60));
         check (g_automateCount > 0, "Background UI worker pushed host parameter updates");
 

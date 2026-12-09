@@ -117,6 +117,140 @@ constexpr float scale1Oct[4] = { -2.0f, -1.0f, 0.0f, 1.0f };   // 32' 16' 8' 4'
 constexpr float scale2Oct[4] = { -1.0f, 0.0f, 1.0f, 2.0f };    // 16' 8' 4' 2'
 } // namespace cal
 
+// Shared per-subblock parameters derived once in Engine::render() instead of per active voice.
+struct VoiceBlockParams
+{
+    int w1 = 0, w2 = 0;
+    float pw = 0.0f;
+    float lv1 = 0.0f, lv2 = 0.0f;
+    float fmMg = 0.0f, fmEg = 0.0f;
+    float hpBase = 0.0f, lpBase = 0.0f;
+    float hpK = 0.0f, lpK = 0.0f;
+    float hpMg = 0.0f, hpEg = 0.0f;
+    float lpMg = 0.0f, lpEg = 0.0f;
+    bool mgSyncPhaseValid = false;
+    float mgSyncPhase = 0.0f;
+    float e1d = 0.0f, e2h = 0.0f, e2s = 0.0f;
+    float invFs = 0.0f;
+    float e1AttC = 0.0f, e1RelC = 0.0f, e2AttC = 0.0f, e2DecC = 0.0f, e2RelC = 0.0f;
+    float vol = 0.0f, portaCoef = 1.0f;
+    float espG = 0.0f, espLo = 0.0f, espHi = 0.0f, espCv = 0.0f, espTh = 0.0f;
+    float analog = 0.0f, hiss = 0.0f, nyq = 0.0f;
+    bool pEspIn = false, pTotal = false, pFreq = false, pVco12 = false, pVco2 = false;
+    bool pExtSig = false, pGainIn = false, pHpfCut = false, pLpfCut = false;
+    bool pKTrig = false, pE1Trig = false;
+    bool trackPitch = false, pinkPatched = false, shPatched = false, vcaPatched = false;
+    float hpConstHz = 0.0f, lpConstHz = 0.0f;
+    bool hpModActive = false, lpModActive = false, fmActive = false, ringNeeded = false;
+    float mgPhaseInc = 0.0f, mgW = 0.5f, mgInvW = 2.0f, mgInv1mW = 2.0f;
+    float cvScale1 = 0.0f, cvScale2 = 0.0f;
+
+    static VoiceBlockParams compute (const KnobValues& kv, const PatchState& patch,
+                                     const Settings& st, float bendSemis, float fs)
+    {
+        VoiceBlockParams bp;
+        auto K = [&] (KnobId id) { return kv[(size_t) id]; };
+        auto patched = [&] (JackId j) { return patch.src[(size_t) j] >= 0; };
+
+        bp.w1 = (int) K (KnobId::vco1_wave);
+        bp.w2 = (int) K (KnobId::vco2_wave);
+        bp.pw = K (KnobId::vco1_pw);
+        const float sc1 = cal::scale1Oct[std::min (3, (int) K (KnobId::vco1_scale))];
+        const float sc2 = cal::scale2Oct[std::min (3, (int) K (KnobId::vco2_scale))];
+        const float tune = cal::masterTuneOct (K (KnobId::master_tune)) + bendSemis / 12.0f;
+        const float p2 = cal::vco2PitchOct (K (KnobId::vco2_pitch));
+        bp.lv1 = cal::level (K (KnobId::vco1_level));
+        bp.lv2 = cal::level (K (KnobId::vco2_level));
+        bp.fmMg = cal::fmDepth (K (KnobId::fm_mg));
+        bp.fmEg = cal::fmDepth (K (KnobId::fm_eg1));
+        bp.hpBase = cal::cutoffOct (K (KnobId::hpf_cutoff));
+        bp.lpBase = cal::cutoffOct (K (KnobId::lpf_cutoff));
+        bp.hpK = cal::peakK (K (KnobId::hpf_peak));
+        bp.lpK = cal::peakK (K (KnobId::lpf_peak));
+        bp.hpMg = cal::cutDepth (K (KnobId::hpf_mod_mg));
+        bp.hpEg = cal::cutDepth (K (KnobId::hpf_mod_eg2));
+        bp.lpMg = cal::cutDepth (K (KnobId::lpf_mod_mg));
+        bp.lpEg = cal::cutDepth (K (KnobId::lpf_mod_eg2));
+
+        float mgHz = cal::mgHz (K (KnobId::mg_freq));
+        if (st.mgSync)
+        {
+            const float beats = cal::syncBeatsTable[cal::syncIndex (K (KnobId::mg_freq))];
+            mgHz = (float) (st.bpm / 60.0) / beats;
+            if (st.playing)
+            {
+                const double ph = st.ppq / beats;
+                bp.mgSyncPhase = (float) (ph - std::floor (ph));
+                bp.mgSyncPhaseValid = true;
+            }
+        }
+        const float mgSym = K (KnobId::mg_wave);
+        bp.e1d = cal::delay (K (KnobId::eg1_delay));
+        const float e1a = cal::attack (K (KnobId::eg1_attack));
+        const float e1r = cal::decay (K (KnobId::eg1_release));
+        bp.e2h = cal::hold (K (KnobId::eg2_hold));
+        const float e2a = cal::attack (K (KnobId::eg2_attack));
+        const float e2d = cal::decay (K (KnobId::eg2_decay));
+        bp.e2s = K (KnobId::eg2_sustain);
+        const float e2r = cal::decay (K (KnobId::eg2_release));
+
+        bp.invFs = 1.0f / fs;
+        bp.e1AttC = RcStage::coef (e1a * 0.72f, fs);
+        bp.e1RelC = RcStage::coef (e1r * 0.25f, fs);
+        bp.e2AttC = RcStage::coef (e2a * 0.72f, fs);
+        bp.e2DecC = RcStage::coef (e2d * 0.25f, fs);
+        bp.e2RelC = RcStage::coef (e2r * 0.25f, fs);
+
+        bp.vol = cal::volume (K (KnobId::volume));
+        const float porta = cal::portamento (K (KnobId::portamento));
+        bp.portaCoef = porta > 0.0f ? 1.0f - std::exp (-1.0f / (porta * fs)) : 1.0f;
+        bp.espG = cal::espGain (K (KnobId::esp_level));
+        bp.espLo = cal::espLowCut (K (KnobId::esp_lowcut));
+        bp.espHi = cal::espHighCut (K (KnobId::esp_highcut));
+        bp.espCv = K (KnobId::esp_cvadj);
+        bp.espTh = K (KnobId::esp_thresh);
+        bp.pEspIn = patched (JackId::esp_in);
+
+        bp.analog = st.analog;
+        bp.hiss = 0.0012f * bp.analog;
+        const float scale1 = std::exp2 (sc1 + tune);
+        const float scale2 = std::exp2 (sc2 + p2 + tune);
+        bp.nyq = 0.45f * fs;
+
+        bp.pTotal = patched (JackId::total_in);
+        bp.pFreq = patched (JackId::freq_in);
+        bp.pVco12 = patched (JackId::vco12_cv_in);
+        bp.pVco2 = patched (JackId::vco2_cv_in);
+        bp.pExtSig = patched (JackId::ext_sig_in);
+        bp.pGainIn = patched (JackId::gain_in);
+        bp.pHpfCut = patched (JackId::hpf_cut_in);
+        bp.pLpfCut = patched (JackId::lpf_cut_in);
+        for (int j = 0; j < kNumJacks; ++j)
+        {
+            const int s = patch.src[(size_t) j];
+            if (s == (int) JackId::esp_fv_out) bp.trackPitch = true;
+            else if (s == (int) JackId::pink_out) bp.pinkPatched = true;
+            else if (s == (int) JackId::sh_out) bp.shPatched = true;
+            else if (s == (int) JackId::vca_out) bp.vcaPatched = true;
+        }
+        bp.pKTrig = patched (JackId::kbd_trig_in);
+        bp.pE1Trig = patched (JackId::eg1_trig_in);
+        bp.hpConstHz = fastExp2 (clampf (bp.hpBase, 3.0f, 16.0f));
+        bp.lpConstHz = fastExp2 (clampf (bp.lpBase, 3.0f, 16.0f));
+        bp.hpModActive = (bp.hpMg != 0.0f) || (bp.hpEg != 0.0f);
+        bp.lpModActive = (bp.lpMg != 0.0f) || (bp.lpEg != 0.0f);
+        bp.fmActive = (bp.fmMg != 0.0f) || (bp.fmEg != 0.0f);
+        bp.ringNeeded = (bp.w2 == Vco2::Ring);
+        bp.mgPhaseInc = mgHz * bp.invFs;
+        bp.mgW = 1.0f / 81.0f + clampf (mgSym, 0.0f, 1.0f) * (79.0f / 81.0f);
+        bp.mgInvW = 1.0f / bp.mgW;
+        bp.mgInv1mW = 1.0f / (1.0f - bp.mgW);
+        bp.cvScale1 = 5.0f * kHzPerVolt * scale1;
+        bp.cvScale2 = 5.0f * kHzPerVolt * scale2;
+        return bp;
+    }
+};
+
 class Voice
 {
 public:
@@ -146,6 +280,24 @@ public:
         targetV = currentV = noteVolts (60);
     }
 
+    void setOversamplingRate (float osRate, int osFactor, float dcR,
+                              float espFvG, int espDec, float espAtt, float espRel)
+    {
+        fs = osRate;
+        osDiv = std::max (1, osFactor);
+        dcOut.r = dcR;
+        dcOut.reset();
+        esp.fvSmooth.G = espFvG;
+        esp.decFactor = espDec;
+        esp.attackCoef = espAtt;
+        esp.releaseCoef = espRel;
+        driftCounter = 0;
+        drift1Cur = drift2Cur = 0.0f;
+        hpf.reset();
+        lpf.reset();
+        hardStop();
+    }
+
     static float noteVolts (int note)
     {
         return 440.0f * std::exp2 ((float) (note - 69) / 12.0f) / kHzPerVolt;
@@ -171,12 +323,17 @@ public:
     void process (float* outL, float* outR, const float* espIn, int n, const KnobValues& kv, const PatchState& patch,
                   const Settings& st, float bendSemis)
     {
+        const VoiceBlockParams bp = VoiceBlockParams::compute (kv, patch, st, bendSemis, fs);
+        process (outL, outR, espIn, n, patch, st, bp);
+    }
+
+    void process (float* outL, float* outR, const float* espIn, int n, const PatchState& patch,
+                  const Settings& st, const VoiceBlockParams& bp)
+    {
         numEvents = 0;
-        auto K = [&] (KnobId id) { return kv[(size_t) id]; };
-        auto patched = [&] (JackId j) { return patch.src[(size_t) j] >= 0; };
         auto in = [&] (JackId j, float normal) {
             const int s = patch.src[(size_t) j];
-                if (s < 0) return normal;
+            if (s < 0) return normal;
             // Rieles de ±15 V como el hardware: una realimentación por la patchera satura en vez de crecer sin
             // límite, y un NaN que entre por un cable no se propaga.
             return railV (outs[(size_t) s]);
@@ -184,84 +341,46 @@ public:
 
         hpf.revision = lpf.revision = st.filterRev;
 
-        const int w1 = (int) K (KnobId::vco1_wave), w2 = (int) K (KnobId::vco2_wave);
-        const float pw = K (KnobId::vco1_pw);
-        const float sc1 = cal::scale1Oct[std::min (3, (int) K (KnobId::vco1_scale))];
-        const float sc2 = cal::scale2Oct[std::min (3, (int) K (KnobId::vco2_scale))];
-        const float tune = cal::masterTuneOct (K (KnobId::master_tune)) + bendSemis / 12.0f;
-        const float p2 = cal::vco2PitchOct (K (KnobId::vco2_pitch));
-        const float lv1 = cal::level (K (KnobId::vco1_level)), lv2 = cal::level (K (KnobId::vco2_level));
-        const float fmMg = cal::fmDepth (K (KnobId::fm_mg)), fmEg = cal::fmDepth (K (KnobId::fm_eg1));
-        const float hpBase = cal::cutoffOct (K (KnobId::hpf_cutoff));
-        const float lpBase = cal::cutoffOct (K (KnobId::lpf_cutoff));
-        const float hpK = cal::peakK (K (KnobId::hpf_peak)), lpK = cal::peakK (K (KnobId::lpf_peak));
-        const float hpMg = cal::cutDepth (K (KnobId::hpf_mod_mg)), hpEg = cal::cutDepth (K (KnobId::hpf_mod_eg2));
-        const float lpMg = cal::cutDepth (K (KnobId::lpf_mod_mg)), lpEg = cal::cutDepth (K (KnobId::lpf_mod_eg2));
-        float mgHz = cal::mgHz (K (KnobId::mg_freq));
-        if (st.mgSync)
-        {
-            // MG sincronizado: FREQUENCY elige la división; con el transporte andando la fase sigue
-            // la posición del host (cada sub-bloque se realinea).
-            const float beats = cal::syncBeatsTable[cal::syncIndex (K (KnobId::mg_freq))];
-            mgHz = (float) (st.bpm / 60.0) / beats;
-            if (st.playing) { const double ph = st.ppq / beats; mg.phase = (float) (ph - std::floor (ph)); }
-        }
-        const float mgSym = K (KnobId::mg_wave);
-        const float e1d = cal::delay (K (KnobId::eg1_delay)), e1a = cal::attack (K (KnobId::eg1_attack));
-        const float e1r = cal::decay (K (KnobId::eg1_release));
-        const float e2h = cal::hold (K (KnobId::eg2_hold)), e2a = cal::attack (K (KnobId::eg2_attack));
-        const float e2d = cal::decay (K (KnobId::eg2_decay)), e2s = K (KnobId::eg2_sustain);
-        const float e2r = cal::decay (K (KnobId::eg2_release));
-        // Precompute sub-block-constant RC envelope coefficients once (eliminates per-sample expf).
-        const float invFs  = 1.0f / fs;
-        const float e1AttC = RcStage::coef (e1a * 0.72f, fs);
-        const float e1RelC = RcStage::coef (e1r * 0.25f, fs);
-        const float e2AttC = RcStage::coef (e2a * 0.72f, fs);
-        const float e2DecC = RcStage::coef (e2d * 0.25f, fs);
-        const float e2RelC = RcStage::coef (e2r * 0.25f, fs);
+        const int w1 = bp.w1, w2 = bp.w2;
+        const float pw = bp.pw;
+        const float lv1 = bp.lv1, lv2 = bp.lv2;
+        const float fmMg = bp.fmMg, fmEg = bp.fmEg;
+        const float hpBase = bp.hpBase, lpBase = bp.lpBase;
+        const float hpK = bp.hpK, lpK = bp.lpK;
+        const float hpMg = bp.hpMg, hpEg = bp.hpEg;
+        const float lpMg = bp.lpMg, lpEg = bp.lpEg;
+        if (bp.mgSyncPhaseValid) mg.phase = bp.mgSyncPhase;
+        const float e1d = bp.e1d, e2h = bp.e2h, e2s = bp.e2s;
+        const float invFs = bp.invFs;
+        const float e1AttC = bp.e1AttC, e1RelC = bp.e1RelC;
+        const float e2AttC = bp.e2AttC, e2DecC = bp.e2DecC, e2RelC = bp.e2RelC;
         eg2.setHold (e2h);
 
-        const float vol = cal::volume (K (KnobId::volume));
-        const float porta = cal::portamento (K (KnobId::portamento));
-        const float portaCoef = porta > 0.0f ? 1.0f - std::exp (-1.0f / (porta * fs)) : 1.0f;
-        const float espG = cal::espGain (K (KnobId::esp_level));
-        const float espLo = cal::espLowCut (K (KnobId::esp_lowcut)), espHi = cal::espHighCut (K (KnobId::esp_highcut));
-        const float espCv = K (KnobId::esp_cvadj), espTh = K (KnobId::esp_thresh);
-        const bool pEspIn = patched (JackId::esp_in);
+        const float vol = bp.vol;
+        const float portaCoef = bp.portaCoef;
+        const float espG = bp.espG, espLo = bp.espLo, espHi = bp.espHi;
+        const float espCv = bp.espCv, espTh = bp.espTh;
+        const bool pEspIn = bp.pEspIn;
         const bool espIdle = (espIn == nullptr) && ! pEspIn && esp.isQuiet();
         if (! espIdle) esp.setFilterCutoffs (espLo, espHi, fs);
 
-        const float analog = st.analog;
-        const float hiss = 0.0012f * analog;
-        const float scale1 = std::exp2 (sc1 + tune), scale2 = std::exp2 (sc2 + p2 + tune);
-        const float nyq = 0.45f * fs;
+        const float analog = bp.analog;
+        const float hiss = bp.hiss;
+        const float nyq = bp.nyq;
 
-        const bool pTotal = patched (JackId::total_in), pFreq = patched (JackId::freq_in);
-        const bool pVco12 = patched (JackId::vco12_cv_in), pVco2 = patched (JackId::vco2_cv_in);
-        const bool pExtSig = patched (JackId::ext_sig_in), pGainIn = patched (JackId::gain_in);
-        const bool pHpfCut = patched (JackId::hpf_cut_in), pLpfCut = patched (JackId::lpf_cut_in);
-        bool pinkPatched = false, shPatched = false, vcaPatched = false;
-        esp.trackPitch = false;
-        for (int j = 0; j < kNumJacks; ++j)
-        {
-            const int s = patch.src[(size_t) j];
-            if (s == (int) JackId::esp_fv_out) esp.trackPitch = true;
-            else if (s == (int) JackId::pink_out) pinkPatched = true;
-            else if (s == (int) JackId::sh_out) shPatched = true;
-            else if (s == (int) JackId::vca_out) vcaPatched = true;
-        }
-        const bool pKTrig = patched (JackId::kbd_trig_in), pE1Trig = patched (JackId::eg1_trig_in);
-        const float hpConstHz = fastExp2 (clampf (hpBase, 3.0f, 16.0f));
-        const float lpConstHz = fastExp2 (clampf (lpBase, 3.0f, 16.0f));
-        const bool hpModActive = (hpMg != 0.0f) || (hpEg != 0.0f);
-        const bool lpModActive = (lpMg != 0.0f) || (lpEg != 0.0f);
-        const bool fmActive = (fmMg != 0.0f) || (fmEg != 0.0f);
-        const bool ringNeeded = (w2 == Vco2::Ring);
-        const float mgPhaseInc = mgHz * invFs;
-        const float mgW = 1.0f / 81.0f + clampf (mgSym, 0.0f, 1.0f) * (79.0f / 81.0f);
-        const float mgInvW = 1.0f / mgW, mgInv1mW = 1.0f / (1.0f - mgW);
-        const float cvScale1 = 5.0f * kHzPerVolt * scale1;
-        const float cvScale2 = 5.0f * kHzPerVolt * scale2;
+        const bool pTotal = bp.pTotal, pFreq = bp.pFreq;
+        const bool pVco12 = bp.pVco12, pVco2 = bp.pVco2;
+        const bool pExtSig = bp.pExtSig, pGainIn = bp.pGainIn;
+        const bool pHpfCut = bp.pHpfCut, pLpfCut = bp.pLpfCut;
+        const bool pinkPatched = bp.pinkPatched, shPatched = bp.shPatched, vcaPatched = bp.vcaPatched;
+        esp.trackPitch = bp.trackPitch;
+        const bool pKTrig = bp.pKTrig, pE1Trig = bp.pE1Trig;
+        const float hpConstHz = bp.hpConstHz, lpConstHz = bp.lpConstHz;
+        const bool hpModActive = bp.hpModActive, lpModActive = bp.lpModActive;
+        const bool fmActive = bp.fmActive, ringNeeded = bp.ringNeeded;
+        const float mgPhaseInc = bp.mgPhaseInc;
+        const float mgW = bp.mgW, mgInvW = bp.mgInvW, mgInv1mW = bp.mgInv1mW;
+        const float cvScale1 = bp.cvScale1, cvScale2 = bp.cvScale2;
         float expo1Cur = fastExp2 (drift1Cur + detuneOct);
         float expo2Cur = fastExp2 (drift2Cur + detuneOct);
 
@@ -453,14 +572,18 @@ public:
         const int nextOs = clampOsFactor (wantOs);
         if (nextOs == os) return;
         os = nextOs;
+        const float osRate = sr * (float) os;
+        const float dcR = std::exp (-kTwoPi * 4.0f / osRate);
+        const float fvG_raw = prewarp (25.0f, osRate);
+        const float espFvG = fvG_raw / (1.0f + fvG_raw);
+        const int espDec = std::max (1, (int) std::lround (osRate / 12000.0f));
+        const float espAtt = 1.0f - std::exp (-1.0f / (0.001f * osRate));
+        const float espRel = 1.0f - std::exp (-1.0f / (0.050f * osRate));
         for (int v = 0; v < kMaxVoices; ++v)
-        {
-            voices[(size_t) v].prepare (sr * (float) os, 0x51F15EEDu + 7919u * (uint32_t) v, os);
-            voices[(size_t) v].hardStop();
-        }
-        downL2.reset(); downR2.reset(); up2.reset();
-        downL4.reset(); downR4.reset(); up4.reset();
-        downL8.reset(); downR8.reset(); up8.reset();
+            voices[(size_t) v].setOversamplingRate (osRate, os, dcR, espFvG, espDec, espAtt, espRel);
+        if (os >= 8)      { downL8.reset(); downR8.reset(); up8.reset(); }
+        else if (os >= 4) { downL4.reset(); downR4.reset(); up4.reset(); }
+        else              { downL2.reset(); downR2.reset(); up2.reset(); }
         for (auto& g : groupNote) g = -1;
         rr = 0;
         retriggerHeld();
@@ -550,6 +673,7 @@ public:
         const int nv = activeVoiceCount();
         const float bendSemis = bend * settings.bendRange;
         const bool selfTrig = patch.src[(size_t) JackId::kbd_trig_in] >= 0;
+        const VoiceBlockParams bp = VoiceBlockParams::compute (knobs, patch, settings, bendSemis, sr * (float) os);
         numMidiEvents = 0;
         for (int v = 0; v < kMaxVoices; ++v)
         {
@@ -559,7 +683,7 @@ public:
             if (v >= nv && ! voice.isActive()) continue;
             // En poli/unísono las voces calladas no se procesan (salvo que la patchera las dispare sola).
             if (v > 0 && ! voice.isActive() && ! (selfTrig && v < unisonCount())) continue;
-            voice.process (osL.data(), osR.data(), espPtr, nOs, knobs, patch, settings, bendSemis);
+            voice.process (osL.data(), osR.data(), espPtr, nOs, patch, settings, bp);
         }
         // Disparos de la voz 0 → eventos MIDI (posición en muestras del host).
         for (int e = 0; e < voices[0].numEvents && numMidiEvents < (int) midiEvents.size(); ++e)

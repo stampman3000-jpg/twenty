@@ -272,7 +272,7 @@ def build_tui(manifest):
                         "version": 1,
                         "font": {"version": 1, "name": "Titillium Web", "style": "SemiBold", "height": float(lb["size"])},
                         "colour": lb["color"],
-                        "justification": "horizontallyCentred verticallyCentred",
+                        "justification": lb.get("just", "horizontallyCentred verticallyCentred"),
                         "case": "Original",
                     },
                     "type": "Value",

@@ -17,6 +17,7 @@
 
 #include "AT20Params.h"
 #include "AT20Presets.generated.h"
+#include "AT20BankLoader.h"
 #include "../dsp/Engine.h"
 #include "../dsp/PatchRouter.h"
 #include "mpc_plugin.h"
@@ -50,7 +51,8 @@ public:
         // Register all 182 parameters in frozen ParamIdx order.
         registerAllParams (*this);
 
-        // Register built-in factory presets (VST2 programs).
+        // Register built-in factory presets + any expansion JSON banks dropped into
+        // Content/banks/ or <drive>/MPC Documents/Twenty Banks/ (appended right after Factory!).
         registerPrograms();
 
         // Initialize engine & state from Program 0.
@@ -112,6 +114,9 @@ public:
         outL_.assign ((size_t) bufCap, 0.0f);
         outR_.assign ((size_t) bufCap, 0.0f);
         selfFeedback_.assign ((size_t) bufCap, 0.0f);
+        espSilentSamples_ = 256;
+        lastOutputDb_ = -1e9f;
+        lastVocGainDb_ = -1e9f;
 
         snapSmoothers();
         updateReportedLatency (wantOs);
@@ -129,6 +134,7 @@ public:
         bendWheel_ = 0.0f;
         momentaryPedal_ = false;
         std::fill (selfFeedback_.begin(), selfFeedback_.end(), 0.0f);
+        espSilentSamples_ = 256;
         syncPatchRouterToAudio();
     }
 
@@ -315,6 +321,24 @@ public:
             syncPatchRouterToAudioLocked();
     }
 
+    // MPC's Sounds browser sends effSetProgram right after effSetChunk when loading an .xpl preset.
+    // Guard against that immediate re-pick so the loaded .xpl state is not stomped by a factory program.
+    void noteChunkLoaded()
+    {
+        const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds> (
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+        lastChunkLoadMs_.store (nowMs, std::memory_order_release);
+    }
+
+    bool shouldIgnorePostChunkSetProgram() const
+    {
+        const int64_t t = lastChunkLoadMs_.load (std::memory_order_acquire);
+        if (t <= 0) return false;
+        const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds> (
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+        return (nowMs - t) < 500;
+    }
+
     void process (mpc::ProcessContext& ctx) override
     {
         const int n = ctx.numFrames;
@@ -369,7 +393,16 @@ private:
                         peakIn = std::max (peakIn, std::fabs (s));
                     }
                 }
-                espPtr = espMono_.data();
+                if (peakIn > 0.0f)
+                {
+                    espSilentSamples_ = 0;
+                    espPtr = espMono_.data();
+                }
+                else if (espSilentSamples_ < 128)
+                {
+                    espSilentSamples_ += n;
+                    espPtr = espMono_.data();
+                }
             }
             else if (extSrc == 1)
             {
@@ -379,6 +412,7 @@ private:
                     espMono_[(size_t) i] = s;
                     peakIn = std::max (peakIn, std::fabs (s));
                 }
+                espSilentSamples_ = 0;
                 espPtr = espMono_.data();
             }
             else if (extSrc == 2)
@@ -389,12 +423,13 @@ private:
                     espMono_[(size_t) i] = s;
                     peakIn = std::max (peakIn, std::fabs (s));
                 }
+                espSilentSamples_ = 0;
                 espPtr = espMono_.data();
             }
         }
         else
         {
-            // Instrument: MPC feeds silence on audio inputs, so allow Synth Self or Noise into ESP/Vocoder!
+            // Instrument: MPC feeds silence on audio inputs, so skip Interpolator + ESP when input is silent!
             if (extSrc == 0 && ctx.inputs != nullptr && ctx.numInputs > 0 && ctx.inputs[0] != nullptr)
             {
                 for (int i = 0; i < n; ++i)
@@ -405,7 +440,16 @@ private:
                     espMono_[(size_t) i] = s;
                     peakIn = std::max (peakIn, std::fabs (s));
                 }
-                espPtr = espMono_.data();
+                if (peakIn > 0.0f)
+                {
+                    espSilentSamples_ = 0;
+                    espPtr = espMono_.data();
+                }
+                else if (espSilentSamples_ < 128)
+                {
+                    espSilentSamples_ += n;
+                    espPtr = espMono_.data();
+                }
             }
             else if (extSrc == 1)
             {
@@ -415,6 +459,7 @@ private:
                     espMono_[(size_t) i] = s;
                     peakIn = std::max (peakIn, std::fabs (s));
                 }
+                espSilentSamples_ = 0;
                 espPtr = espMono_.data();
             }
             else if (extSrc == 2)
@@ -425,6 +470,7 @@ private:
                     espMono_[(size_t) i] = s;
                     peakIn = std::max (peakIn, std::fabs (s));
                 }
+                espSilentSamples_ = 0;
                 espPtr = espMono_.data();
             }
         }
@@ -456,6 +502,13 @@ private:
         engine_->settings.bpm = bpm;
         engine_->settings.playing = playing;
 
+        // Snapshot panel knobs + performance controls once per block.
+        dh::KnobValues knobTargets {};
+        for (int k = 0; k < dh::kNumKnobs; ++k)
+            knobTargets[(size_t) k] = get (paramIdxForKnob (k));
+        const float wheelParam = get (P_WHEEL);
+        const bool momentaryParam = getBool (P_MOMENTARY);
+
         // Sub-block loop (max 64 samples, splitting at MIDI event offsets — exact AT20V behavior).
         int midiIdx = 0;
         while (midiIdx < ctx.numMidiEvents && ctx.midi[midiIdx].sampleOffset < baseOffset)
@@ -481,8 +534,7 @@ private:
             // Smooth panel knobs identically to upstream AT20V (0.35 per sub-block for continuous, instant for selectors).
             for (int k = 0; k < dh::kNumKnobs; ++k)
             {
-                const int pidx = paramIdxForKnob (k);
-                const float target = get (pidx);
+                const float target = knobTargets[(size_t) k];
                 if (dh::layout::knobs[k].steps > 0)
                     smoothedKnobs_[(size_t) k] = target;
                 else
@@ -493,8 +545,8 @@ private:
             engine_->knobs = smoothedKnobs_;
 
             // Combine UI Wheel + Pitch Bend + CC1 Mod Wheel, and UI Momentary + CC64 Sustain.
-            engine_->settings.wheel = mpc::clamp (get (P_WHEEL) + bendWheel_ + modWheel_, -1.0f, 1.0f);
-            engine_->settings.momentary = getBool (P_MOMENTARY) || momentaryPedal_;
+            engine_->settings.wheel = mpc::clamp (wheelParam + bendWheel_ + modWheel_, -1.0f, 1.0f);
+            engine_->settings.momentary = momentaryParam || momentaryPedal_;
             engine_->settings.ppq = ppq + (double) (baseOffset + pos) * ppqPerSample;
 
             engine_->render (outL_.data() + pos, outR_.data() + pos,
@@ -571,11 +623,15 @@ private:
         st.analog      = get (P_ANALOG);
         st.mgSync      = getInt (P_MG_SYNC) >= 1;
         st.bendRange   = (float) mpc::clamp (getInt (P_BEND_RANGE), 0, 12);
-        st.outputGain  = dbToGain (get (P_OUTPUT));
+        const float outDb = get (P_OUTPUT);
+        if (outDb != lastOutputDb_) { lastOutputDb_ = outDb; cachedOutputGain_ = dbToGain (outDb); }
+        st.outputGain  = cachedOutputGain_;
 
         fx.vocOn       = getBool (P_VOC_ON);
         fx.vocBands    = kVocBands[mpc::clamp (getInt (P_VOC_BANDS), 0, 3)];
-        fx.vocInGain   = dbToGain (get (P_VOC_GAIN));
+        const float vocDb = get (P_VOC_GAIN);
+        if (vocDb != lastVocGainDb_) { lastVocGainDb_ = vocDb; cachedVocInGain_ = dbToGain (vocDb); }
+        fx.vocInGain   = cachedVocInGain_;
         fx.vocShift    = get (P_VOC_SHIFT);
         fx.vocQ        = get (P_VOC_Q);
         const float va = get (P_VOC_ATTACK), vr = get (P_VOC_RELEASE);
@@ -628,6 +684,39 @@ private:
             // Instrument: Init (Normal Setting) at Program 0, followed by all 55 AT20V factory presets.
             for (int i = 0; i < kFactoryPresetCount; ++i)
                 addPresetProgram (kFactoryPresets[i]);
+        }
+
+        // Append any expansion JSON packs from Content/banks/ or <drive>/MPC Documents/Twenty Banks/
+        // directly after the factory presets, grouped by category (e.g. "Bass: Rubber", "Pad: Swell").
+        std::vector<std::string> paramIds;
+        paramIds.reserve (kPresetParamCount);
+        for (int i = 0; i < kPresetParamCount; ++i)
+            paramIds.push_back (param (i).id);
+        BankManager bm;
+        bm.init (IsFx, mpc::detail::computePluginFolder(), paramIds);
+        for (const auto& bank : bm.banks())
+        {
+            if (bank.isFactory) continue;
+            std::vector<const BankPreset*> sorted;
+            sorted.reserve (bank.presets.size());
+            for (const auto& p : bank.presets) sorted.push_back (&p);
+            std::stable_sort (sorted.begin(), sorted.end(), [] (const BankPreset* a, const BankPreset* b) {
+                return a->category < b->category;
+            });
+            for (const BankPreset* bp : sorted)
+            {
+                std::string label = bp->name;
+                if (! bp->category.empty() && bp->category != "User")
+                {
+                    std::string cat = bp->category;
+                    if (cat.size() + 2 + bp->name.size() > 23 && cat.size() > 3)
+                        cat = cat.substr (0, 3);
+                    label = cat + ": " + bp->name;
+                }
+                if (label.size() > 23) label.resize (23);
+                FactoryPreset fp { label.c_str(), bp->category.c_str(), 0, bp->values };
+                addPresetProgram (fp);
+            }
         }
     }
 
@@ -802,6 +891,9 @@ private:
     dh::KnobValues smoothedKnobs_ {};
     std::vector<float> espMono_, outL_, outR_, selfFeedback_;
     dh::Rng extNoiseRng_ { 0xA7202026u };
+    int espSilentSamples_ = 256;
+    float lastOutputDb_ = -1e9f, cachedOutputGain_ = 1.0f;
+    float lastVocGainDb_ = -1e9f, cachedVocInGain_ = 1.0f;
 
     // MIDI modulation state (audio thread)
     float modWheel_ = 0.0f;
@@ -821,6 +913,7 @@ private:
     std::array<bool, kNumJacks + 4>    lastTapVal_ {};
 
     // Telemetry & background UI worker
+    std::atomic<int64_t> lastChunkLoadMs_ { 0 };
     std::atomic<bool> readyForHostNotify_ { false };
     std::atomic<bool> stopWorker_ { false };
     std::array<std::atomic<bool>, P_COUNT> uiDirty_ {};
@@ -833,5 +926,35 @@ private:
     std::atomic<int> activeVoicesTelemetry_ { 0 };
     std::thread workerThread_;
 };
+
+template <bool IsFx>
+inline VstIntPtr at20Dispatcher (AEffect* e, VstInt32 opcode, VstInt32 index,
+                                 VstIntPtr value, void* ptr, float opt)
+{
+    auto* plug = static_cast<AT20Plugin<IsFx>*> (mpc::detail::self (e));
+    if (plug != nullptr)
+    {
+        if (opcode == effSetChunk)
+        {
+            const VstIntPtr ok = mpc::detail::dispatcher (e, opcode, index, value, ptr, opt);
+            if (ok != 0) plug->noteChunkLoaded();
+            return ok;
+        }
+        if (opcode == effSetProgram && plug->shouldIgnorePostChunkSetProgram())
+            return 0;
+    }
+    return mpc::detail::dispatcher (e, opcode, index, value, ptr, opt);
+}
+
+template <bool IsFx>
+inline AEffect* createAT20Effect (audioMasterCallback host)
+{
+    if (host != nullptr && host (nullptr, audioMasterVersion, 0, 0, nullptr, 0.0f) == 0)
+        return nullptr;
+    AEffect* e = mpc::detail::createEffect (new AT20Plugin<IsFx>(), host);
+    if (e != nullptr)
+        e->dispatcher = &at20Dispatcher<IsFx>;
+    return e;
+}
 
 } // namespace at20

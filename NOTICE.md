@@ -23,9 +23,9 @@
 
 ## Modifications Made to Upstream AT20V DSP (`dsp/`)
 
-All core synthesis equations, calibration curves, nonlinear filter solvers, envelopes, oscillators, ESP YIN pitch tracker, vocoder, delay, and Dattorro plate reverb are preserved verbatim from AT20V (`0.00e+00` bit-exact reference match):
+All core synthesis equations, calibration curves, nonlinear filter solvers, envelopes, oscillators, ESP YIN pitch tracker, vocoder, delay, and Dattorro plate reverb come directly from AT20V (`100.9–130.3 dB` SNR vs unmodified upstream AT20V across all 7 validation scenarios in [docs/VALIDATION.md](docs/VALIDATION.md)):
 
-1. `dsp/Common.h`, `Blep.h`, `Fx.h`, `Korg35.h`, `Modules.h`, `Oscillators.h`, `Layout.h`: copied verbatim from upstream `audio_tools/shared/dsp/` and `audio_tools/plugins/at20v/Source/dsp/` (zero JUCE dependencies).
+1. `dsp/Common.h`, `Blep.h`, `Fx.h`, `Korg35.h`, `Modules.h`, `Oscillators.h`, `Layout.h`: ported from upstream `audio_tools/shared/dsp/` and `audio_tools/plugins/at20v/Source/dsp/` (zero JUCE dependencies) with Cortex-A17 hot-loop optimizations (`prewarpFast`, `K == 0` filter fast path, division-free `Mg`/`RampCore`/`PlateReverb` delay taps, cached `StereoDelay` filter coefficients).
 2. `dsp/Oversampling.h`: added `maxFrames` parameter to `Decimator::prepare` / `Interpolator::prepare` (default `1024`, reducing per-instance work-buffer RAM for standalone MPC) and added `reset()`. FIR filter tap coefficients and math are unchanged.
 3. `dsp/Engine.h`:
    - Updated layout include path to `#include "Layout.h"`.

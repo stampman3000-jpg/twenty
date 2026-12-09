@@ -1,5 +1,3 @@
-Global rules: also follow ~/agents/AGENTS.md (Johnny's shared rules for all agents).
-
 # AGENTS.md
 
 Twenty and Twenty FX are a public MPC port of Audio Tools AT20V (an MS-20-style synth). Stampman3000 did the MPC port. The synthesis DSP stays Audio Tools' work. Licence is AGPL-3.0-or-later. `README.md` is the page for people. The long module map is `docs/ARCHITECTURE.md`. This file is the map and the rules.
@@ -9,7 +7,7 @@ Two plugins, one engine:
 - Twenty, UID `TWNT`, instrument. `plugins/at20_mpc/`.
 - Twenty FX, UID `TWFX`, effect. `plugins/at20_fx/`.
 
-`docs/ARCHITECTURE.md` still says the ids `AT20` and `AT2F`. The ids the MPC saves are the ones in `plugin.json`. Leave `TWNT` and `TWFX` as they are.
+The MPC saves the identifiers from each `plugin.json`. Keep `TWNT` and `TWFX` and their parameter indices stable.
 
 ## Layout
 
@@ -23,7 +21,7 @@ Two plugins, one engine:
 
 ## Build and test
 
-Set `MPC_SDK` to a checkout of `inmusic-software/mpc-plugin-builder-sdk`. The scripts stop if `$MPC_SDK/tools/build.py` is missing.
+Clone with `--recurse-submodules` and set `MPC_SDK` to an Akai MPC Plugin Builder SDK checkout containing `tools/build.py`. [Akai SDK](https://github.com/inmusic-software/mpc-plugin-builder-sdk)
 
 ```bash
 ./tools/build_all.sh
@@ -43,11 +41,12 @@ Set `MPC_SDK` to a checkout of `inmusic-software/mpc-plugin-builder-sdk`. The sc
 
 ## Release
 
-`plugin.json` says version `1.0.2`. Tags `v1.0.0` and `v1.0.1` are already published.
-
-- Ship both plugins, each with arm32 and arm64, from `tools/build_all.sh` plus the per-arch catalogue zips from `tools/ci_release_check.py` (which uses `open-mpc/tools/sdk_release.py`).
+- Build both plugins with `tools/build_all.sh`. For the armv7 and aarch64 catalogue zips, set `OPEN_MPC` to the Open MPC checkout and run `python3 tools/ci_release_check.py --repo stampman3000-jpg/twenty --license AGPL-3.0-or-later plugins/at20_mpc plugins/at20_fx`.
+- Before packaging, check the staged `Plugin Skins/browser_images/soundsmode.png` is a current 270 × 110 PNG. Twenty's generator is `tools/gen_ui_assets.py`. Generate a matching tile if needed and commit the tile change before packing. Check it is in each applicable archive. A tile fix alone needs neither a release nor a catalogue PR.
+- For folder-only MPC deploy zips, package the built SDK folders separately per plugin and generation. Gen1 carries only `file32` and Gen2 only `file64`. Keep numeric `X.Y.Z` and the four-character UID in `plugin.json`. Keep shell scripts and `.DS_Store` out of these zips.
 - Never ship paid expansion packs inside the free release zips or commit them to the repo. Only free factory content ships.
 - Do not commit `dist/`, `build/`, `build_tests/`, `*.zip`, `*.so`, or `*.dylib`.
 - Never delete, replace, or re-upload a published release zip. A fix is a new version beside the old one, tagged on the commit that built it.
-- Keep the AGPL-3.0-or-later licence and the Audio Tools credit. A catalogue listing also follows the shared rules, including Gen2 in `pluginList-arm-64bit`.
+- Keep the AGPL-3.0-or-later licence and Audio Tools credit. Catalogue releases need public source, documented build flags, a tag at the build commit and both architectures. Use `pluginList-arm-64bit` for Gen2 legacy registration.
+- Ask Johnny before any MPC access, push, remote change, tag, release, PR or other public action.
 - This repo is public. No home address, no personal email, no private files. Commits are `Stampman3000 <stampman3000@gmail.com>`. Do not rewrite history.

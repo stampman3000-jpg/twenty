@@ -14,12 +14,12 @@ Two plugins, one engine:
 ## Layout
 
 - `dsp/` — the portable AT20V engine (`Engine.h`, `Korg35.h`, `Oscillators.h`, `PatchRouter.h`, `Fx.h`, and the rest).
-- `bridge/` — parameters, the MPC adapter (`AT20Plugin.h`), and generated presets.
+- `bridge/` — parameters, the MPC adapter (`AT20Plugin.h`), expansion bank loader (`AT20BankLoader.h`), and generated presets.
 - `plugins/at20_mpc/`, `plugins/at20_fx/` — SDK projects and skins.
 - `third_party/audio_tools` — the upstream checkout the comparison test reads. Clone with `--recurse-submodules`.
-- `tests/` — DSP validation, the upstream comparison, the CPU bench, and the VST patchbay test.
-- `tools/build_all.sh`, `tools/run_tests.sh`, and the three Python art scripts.
-- `docs/VALIDATION.md` — the measured CPU notes. `screenshots/`, `tested.json`, `LICENSE`, `NOTICE.md`.
+- `tests/` — DSP validation, the upstream comparison, the CPU bench, Q-Link map validation, and the VST patchbay test.
+- `tools/build_all.sh`, `tools/run_tests.sh`, `tools/ci_release_check.py`, and the Python art/preset scripts.
+- `docs/VALIDATION.md` — the measured CPU notes. `CHANGELOG.md`, `screenshots/`, `tested.json`, `LICENSE`, `NOTICE.md`.
 
 ## Build and test
 
@@ -43,9 +43,10 @@ Set `MPC_SDK` to a checkout of `inmusic-software/mpc-plugin-builder-sdk`. The sc
 
 ## Release
 
-`plugin.json` says version `1.0.0`. Tag `v1.0.0` is already published.
+`plugin.json` says version `1.0.2`. Tags `v1.0.0` and `v1.0.1` are already published.
 
-- Ship both plugins, each with arm32 and arm64, from `tools/build_all.sh`.
+- Ship both plugins, each with arm32 and arm64, from `tools/build_all.sh` plus the per-arch catalogue zips from `tools/ci_release_check.py` (which uses `open-mpc/tools/sdk_release.py`).
+- Never ship paid expansion packs inside the free release zips or commit them to the repo. Only free factory content ships.
 - Do not commit `dist/`, `build/`, `build_tests/`, `*.zip`, `*.so`, or `*.dylib`.
 - Never delete, replace, or re-upload a published release zip. A fix is a new version beside the old one, tagged on the commit that built it.
 - Keep the AGPL-3.0-or-later licence and the Audio Tools credit. A catalogue listing also follows the shared rules, including Gen2 in `pluginList-arm-64bit`.

@@ -34,6 +34,27 @@ Distributed under **GNU AGPL-3.0-or-later** — see [LICENSE](LICENSE) and [NOTI
 
 ---
 
+## What's New in 1.0.2
+
+- **Expansion preset packs:** Drop `.json` expansion packs into `<drive>/MPC Documents/Twenty Banks/` (persistent — survives plugin updates) or `<plugin folder>/Content/banks/`. Packs are appended automatically after the 56 factory presets in Twenty's preset picker, sorted by category.
+- **Safer poly/unison factory presets:** Multi-voice factory presets now default to `2×` oversampling and cap active voices (`voices × unison`) at 4 for smooth real-time playback on Gen1 MPC hardware. Mono 1-voice presets remain at `4×`, and `4×`/`8×` and 6–12 voices stay freely selectable on Page 3 (`EXT`).
+- **Accurate `±12` dial scales:** VCO 2 `PITCH` (Page 1) and Vocoder `FORMANT` (Page 3) dial artwork now reads `-12 / -6 / 0 / +6 / +12` to match their actual ±12 semitone range.
+- **Bit-exact CPU optimizations:** Silent-input ESP & upsampler skip on instrument tracks, shared per-subblock voice parameter hoisting, division-free `PlateReverb` delay taps & cached `StereoDelay` filter coefficients, lighter `setOversamplingRealtime` reset, and block-level parameter snapshots.
+- **Sounds-tab tile & state guard:** Ships with the `270 × 110` MPC Sounds-tab tile (`Plugin Skins/browser_images/soundsmode.png`) and ignores an immediate host `effSetProgram` right after `effSetChunk` so loaded chunks are not overwritten.
+
+---
+
+## Installing Expansion Packs
+
+Twenty supports third-party and user `.json` preset packs (either single-file pack JSONs or folders of AT20V preset JSONs) with zero path-fitting across Gen1, Gen2, SD, NVMe, and Force:
+
+1. Copy the pack `.json` file (or folder) into the persistent user expansion folder on the same drive where Twenty is installed:
+   - **`<drive>/MPC Documents/Twenty Banks/`** *(recommended — survives Twenty plugin updates)*
+   - Alternatively, `<plugin folder>/Content/banks/` is also scanned (note: replacing the plugin folder during an update overwrites `Content/banks/`).
+2. **Reload the plugin** (or restart the MPC / remove and re-insert Twenty on a track) after adding or removing packs. VST2 hosts read the program list when the plugin instance is created, so new expansion presets appear immediately after the 56 factory presets on the next load.
+
+---
+
 ## Installing on Akai MPC Standalone
 
 Requires **MPC OS 3.10.1 or later** (supports both 32-bit Gen1 MPC One / Live / Live II / X / Key 61 / Key 37 / Force and 64-bit Gen2 MPC Live III / XL).
@@ -67,7 +88,10 @@ On the MPC One, the Q-Link button cycles four columns. The four knobs, left to r
 
 **Screen Mode** follows the current SYNTH, PATCH, or EXT sub-tab. Tap Connect, Unpatch, and Clear All on PATCH and adjust Delay Tone on the EXT touch panel.
 
-Version 1.0.1 keeps the original parameter assignments for 1.0.0 presets, saved projects, and automation.
+Version **1.0.2** keeps the exact same 182 parameters, parameter IDs, parameter order, and plugin UIDs (`TWNT` / `TWFX`) as **1.0.0** and **1.0.1**, so existing presets, saved projects, and automation remain 100% compatible:
+
+- **4-voice / `2×` poly preset change:** Applies **only** when loading a factory poly/unison preset fresh. Saved MPC projects store the full parameter state chunk (`effGetChunk`/`effSetChunk`), so a saved project using 6–12 voices or `4×`/`8×` oversampling restores its exact saved settings unchanged.
+- **`±12` dial labels:** Artwork-only update — VCO 2 `PITCH` and Vocoder `FORMANT` already operated over ±12 semitones in 1.0.0/1.0.1, so saved projects and automation sound bit-for-bit identical.
 
 ---
 

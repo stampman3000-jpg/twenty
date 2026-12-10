@@ -504,8 +504,14 @@ private:
 
         // Snapshot panel knobs + performance controls once per block.
         dh::KnobValues knobTargets {};
+        bool knobsNeedSmooth = false;
         for (int k = 0; k < dh::kNumKnobs; ++k)
-            knobTargets[(size_t) k] = get (paramIdxForKnob (k));
+        {
+            const float target = get (paramIdxForKnob (k));
+            knobTargets[(size_t) k] = target;
+            if (smoothedKnobs_[(size_t) k] != target || ! dh::isFiniteF (target))
+                knobsNeedSmooth = true;
+        }
         const float wheelParam = get (P_WHEEL);
         const bool momentaryParam = getBool (P_MOMENTARY);
 
@@ -532,17 +538,24 @@ private:
             }
 
             // Smooth panel knobs identically to upstream AT20V (0.35 per sub-block for continuous, instant for selectors).
-            for (int k = 0; k < dh::kNumKnobs; ++k)
+            if (knobsNeedSmooth)
             {
-                const float target = knobTargets[(size_t) k];
-                if (dh::layout::knobs[k].steps > 0)
-                    smoothedKnobs_[(size_t) k] = target;
-                else
-                    smoothedKnobs_[(size_t) k] += (target - smoothedKnobs_[(size_t) k]) * 0.35f;
-                if (! dh::isFiniteF (smoothedKnobs_[(size_t) k]))
-                    smoothedKnobs_[(size_t) k] = dh::isFiniteF (target) ? target : 0.0f;
+                bool stillMoving = false;
+                for (int k = 0; k < dh::kNumKnobs; ++k)
+                {
+                    const float target = knobTargets[(size_t) k];
+                    if (dh::layout::knobs[k].steps > 0)
+                        smoothedKnobs_[(size_t) k] = target;
+                    else
+                        smoothedKnobs_[(size_t) k] += (target - smoothedKnobs_[(size_t) k]) * 0.35f;
+                    if (! dh::isFiniteF (smoothedKnobs_[(size_t) k]))
+                        smoothedKnobs_[(size_t) k] = dh::isFiniteF (target) ? target : 0.0f;
+                    if (smoothedKnobs_[(size_t) k] != target)
+                        stillMoving = true;
+                }
+                engine_->knobs = smoothedKnobs_;
+                knobsNeedSmooth = stillMoving;
             }
-            engine_->knobs = smoothedKnobs_;
 
             // Combine UI Wheel + Pitch Bend + CC1 Mod Wheel, and UI Momentary + CC64 Sustain.
             engine_->settings.wheel = mpc::clamp (wheelParam + bendWheel_ + modWheel_, -1.0f, 1.0f);

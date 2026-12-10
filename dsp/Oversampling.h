@@ -50,16 +50,43 @@ public:
     inline float output() const
     {
         // Half-band FIR: every even offset != 0 is exact zero, and taps are symmetric around center m.
-        const float* x = hist.data() + pos;
-        const int m = n >> 1;
-        float acc = hCenter * x[m];
+        const float* xm = hist.data() + pos + (n >> 1);
+        float acc = hCenter * xm[0];
         const float* ho = hOdd.data();
+        const float* lo = xm - 1;
+        const float* hi = xm + 1;
         for (int i = 0; i < halfCount; ++i)
         {
-            const int k = (i << 1) + 1;
-            acc += ho[i] * (x[m - k] + x[m + k]);
+            acc += ho[i] * (*lo + *hi);
+            lo -= 2;
+            hi += 2;
         }
         return acc;
+    }
+
+    static inline void outputPair (const HalfbandFir& a, const HalfbandFir& b, float& outA, float& outB)
+    {
+        const int m = a.n >> 1;
+        const float* xmA = a.hist.data() + a.pos + m;
+        const float* xmB = b.hist.data() + b.pos + m;
+        float accA = a.hCenter * xmA[0];
+        float accB = a.hCenter * xmB[0];
+        const float* ho = a.hOdd.data();
+        const float* loA = xmA - 1;
+        const float* hiA = xmA + 1;
+        const float* loB = xmB - 1;
+        const float* hiB = xmB + 1;
+        const int hc = a.halfCount;
+        for (int i = 0; i < hc; ++i)
+        {
+            const float c = ho[i];
+            accA += c * (*loA + *hiA);
+            accB += c * (*loB + *hiB);
+            loA -= 2; hiA += 2;
+            loB -= 2; hiB += 2;
+        }
+        outA = accA;
+        outB = accB;
     }
 
 private:
@@ -127,6 +154,62 @@ public:
                 if (dst) dst[i] = y; else out[i] += gain * y;
             }
             src = dst; len = outLen;
+        }
+    }
+
+    // Stereo-coupled decimation: shares half-band FIR coefficients and loop control across L/R.
+    // Overwrites outL/outR with gain * y (equivalent to zero-fill + process).
+    static void processStereo (Decimator& dL, Decimator& dR,
+                               const float* inL, const float* inR,
+                               float* outL, float* outR, int n, float gain)
+    {
+        const int st = dL.stages;
+        if (st == 0)
+        {
+            for (int i = 0; i < n; ++i) { outL[i] = gain * inL[i]; outR[i] = gain * inR[i]; }
+            return;
+        }
+        int len = n << st;
+        const float* srcL = inL;
+        const float* srcR = inR;
+        for (int s = 0; s < st; ++s)
+        {
+            const int outLen = len >> 1;
+            float* dstL = (s == st - 1) ? nullptr : dL.work.data() + (size_t) (s & 1) * dL.stride;
+            float* dstR = (s == st - 1) ? nullptr : dR.work.data() + (size_t) (s & 1) * dR.stride;
+            HalfbandFir& fL = dL.fir[s];
+            HalfbandFir& fR = dR.fir[s];
+            if (dstL)
+            {
+                for (int i = 0; i < outLen; ++i)
+                {
+                    fL.push (srcL[2 * i]);
+                    fR.push (srcR[2 * i]);
+                    float yL, yR;
+                    HalfbandFir::outputPair (fL, fR, yL, yR);
+                    fL.push (srcL[2 * i + 1]);
+                    fR.push (srcR[2 * i + 1]);
+                    dstL[i] = yL;
+                    dstR[i] = yR;
+                }
+            }
+            else
+            {
+                for (int i = 0; i < outLen; ++i)
+                {
+                    fL.push (srcL[2 * i]);
+                    fR.push (srcR[2 * i]);
+                    float yL, yR;
+                    HalfbandFir::outputPair (fL, fR, yL, yR);
+                    fL.push (srcL[2 * i + 1]);
+                    fR.push (srcR[2 * i + 1]);
+                    outL[i] = gain * yL;
+                    outR[i] = gain * yR;
+                }
+            }
+            srcL = dstL;
+            srcR = dstR;
+            len = outLen;
         }
     }
 

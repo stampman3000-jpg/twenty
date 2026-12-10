@@ -38,11 +38,19 @@ public:
         return processFast (x, fc, K, fs, 1.0f / fs);
     }
 
+    // Static trampoline for direct function-pointer dispatch without per-sample rev/mode/zeroK branches.
+    template <Mode M, int Rev, bool ZeroK>
+    static float callT (Ms20Filter& f, float x, float fc, float kFb, float fs, float invFs)
+    {
+        return f.processT<M, Rev, ZeroK> (x, fc, kFb, fs, invFs);
+    }
+
     // fc en Hz, peak = K del lazo lineal (0..~2.3; autooscila arriba de 2), fs sobremuestreada.
-    inline float processFast (float x, float fc, float K, float fs, float invFs)
+    template <Mode M, int Rev, bool ZeroK>
+    inline float processT (float x, float fc, float kFb, float fs, float invFs)
     {
         // Rev1: la señal corre el corte (semiciclo negativo más agudo).
-        if (revision == 1)
+        if constexpr (Rev == 1)
             fc *= 1.0f - kAsym * clampf (outPrev, -1.5f, 1.5f);
 
         float G;
@@ -59,17 +67,17 @@ public:
         }
         const float b_ = 1.0f - G;      // β
 
-        const float a = (revision == 1) ? (x * kInGain1) : (-x * kInGain2);
+        const float a = (Rev == 1) ? (x * kInGain1) : (-x * kInGain2);
 
         // C0: todo lo que no depende de c.
-        const float C0 = (mode == Lowpass) ? (G * G * a + G * b_ * s1 + b_ * s2)
-                                           : (G * b_ * s1 + b_ * (a + s2));
+        const float C0 = (M == Lowpass) ? (G * G * a + G * b_ * s1 + b_ * s2)
+                                        : (G * b_ * s1 + b_ * (a + s2));
 
         // Fast exact closed-form path when resonance K == 0 (zero Newton iterations!).
-        if (K <= 1e-6f)
+        if constexpr (ZeroK)
         {
             const float c = C0;
-            if (mode == Lowpass)
+            if constexpr (M == Lowpass)
             {
                 const float v1 = (a - s1) * G; const float lp1 = v1 + s1; s1 = lp1 + v1;
                 const float v2 = (lp1 - s2) * G; s2 = (v2 + s2) + v2;
@@ -80,7 +88,7 @@ public:
                 const float v2 = (lp1 - a - s2) * G; s2 = (v2 + s2) + v2;
             }
             cPrev = c;
-            if (revision == 1)
+            if constexpr (Rev == 1)
             {
                 const float n = c + kVd1 * fastTanh (c * kK1m1OverVd1);
                 outPrev = n * kOutGain1;
@@ -91,70 +99,101 @@ public:
             }
             return outPrev;
         }
-
-        // Ganancia de realimentación: K = k1·k2 en rev1 (k1 = 58), K = 4·kp en rev2.
-        const float k = (revision == 1) ? (K * kInvK1) : (K * 0.25f);
-        const float gbk = G * b_ * k;
-
-        // Newton-Raphson warm-started from cPrev.
-        float c = cPrev;
-        float n = 0.0f;
-        bool converged = false;
-        for (int it = 0; it < 5; ++it)
-        {
-            float d;
-            n = nl (c, d);
-            const float F = c - gbk * n - C0;
-            const float dF = 1.0f - gbk * d;
-            const float step = F / (dF > 0.02f ? dF : 0.02f);
-            c -= step;
-            if (std::fabs (step) < 1e-5f)
-            {
-                // First-order update of n at final c saves an extra fastTanh call (err < 1e-10).
-                n -= d * step;
-                converged = true;
-                break;
-            }
-        }
-        if (! isFiniteF (c)) { reset(); c = 0.0f; n = 0.0f; converged = true; }
-        if (! converged) { float d; n = nl (c, d); }
-
-        const float fb = k * n;
-
-        // Estados.
-        if (mode == Lowpass)
-        {
-            const float v1 = (a - fb - s1) * G; const float lp1 = v1 + s1; s1 = lp1 + v1;
-            const float V2 = lp1 + fb;
-            const float v2 = (V2 - s2) * G; s2 = (v2 + s2) + v2;
-        }
         else
         {
-            const float v1 = (-fb - s1) * G; const float lp1 = v1 + s1; s1 = lp1 + v1;
-            const float V2 = lp1 + fb;
-            const float v2 = (V2 - a - s2) * G; s2 = (v2 + s2) + v2;
-        }
-        cPrev = c;
+            const float k = kFb;
+            const float gbk = G * b_ * k;
 
-        // Salida normalizada a ganancia ~1 en la banda pasante (pequeña señal).
-        const float out = (revision == 1) ? (n * kOutGain1) : (c * kOutGain2);
-        outPrev = out;
-        return out;
+            // Newton-Raphson warm-started from cPrev.
+            float c = cPrev;
+            float n = 0.0f;
+            bool converged = false;
+            for (int it = 0; it < 5; ++it)
+            {
+                float d;
+                n = nlT<Rev> (c, d);
+                const float F = c - gbk * n - C0;
+                const float dF = 1.0f - gbk * d;
+                const float step = F / (dF > 0.02f ? dF : 0.02f);
+                c -= step;
+                if (std::fabs (step) < 1e-5f)
+                {
+                    // First-order update of n at final c saves an extra fastTanh call (err < 1e-10).
+                    n -= d * step;
+                    converged = true;
+                    break;
+                }
+            }
+            if (! isFiniteF (c)) { reset(); c = 0.0f; n = 0.0f; converged = true; }
+            if (! converged) { float d; n = nlT<Rev> (c, d); }
+
+            const float fb = k * n;
+
+            // Estados.
+            if constexpr (M == Lowpass)
+            {
+                const float v1 = (a - fb - s1) * G; const float lp1 = v1 + s1; s1 = lp1 + v1;
+                const float V2 = lp1 + fb;
+                const float v2 = (V2 - s2) * G; s2 = (v2 + s2) + v2;
+            }
+            else
+            {
+                const float v1 = (-fb - s1) * G; const float lp1 = v1 + s1; s1 = lp1 + v1;
+                const float V2 = lp1 + fb;
+                const float v2 = (V2 - a - s2) * G; s2 = (v2 + s2) + v2;
+            }
+            cPrev = c;
+
+            // Salida normalizada a ganancia ~1 en la banda pasante (pequeña señal).
+            const float out = (Rev == 1) ? (n * kOutGain1) : (c * kOutGain2);
+            outPrev = out;
+            return out;
+        }
+    }
+
+    // fc en Hz, peak = K del lazo lineal (0..~2.3; autooscila arriba de 2), fs sobremuestreada.
+    inline float processFast (float x, float fc, float K, float fs, float invFs)
+    {
+        const bool zeroK = (K <= 1e-6f);
+        if (revision == 1)
+        {
+            const float kFb = K * kInvK1;
+            if (mode == Lowpass)
+                return zeroK ? processT<Lowpass,  1, true>  (x, fc, kFb, fs, invFs)
+                             : processT<Lowpass,  1, false> (x, fc, kFb, fs, invFs);
+            return zeroK ? processT<Highpass, 1, true>  (x, fc, kFb, fs, invFs)
+                         : processT<Highpass, 1, false> (x, fc, kFb, fs, invFs);
+        }
+        const float kFb = K * 0.25f;
+        if (mode == Lowpass)
+            return zeroK ? processT<Lowpass,  2, true>  (x, fc, kFb, fs, invFs)
+                         : processT<Lowpass,  2, false> (x, fc, kFb, fs, invFs);
+        return zeroK ? processT<Highpass, 2, true>  (x, fc, kFb, fs, invFs)
+                     : processT<Highpass, 2, false> (x, fc, kFb, fs, invFs);
     }
 
     // Etapa no lineal. Rev1: diodos sobre el ×58 → Dfwd(c) = c + Vd·tanh((k1−1)c/Vd); es la salida
     // y también lo que vuelve por la realimentación. Rev2: Dfb(c) = c + Vd·tanh(3c/Vd) sólo en el lazo.
-    inline float nl (float c, float& deriv) const
+    template <int Rev>
+    inline float nlT (float c, float& deriv) const
     {
-        if (revision == 1)
+        if constexpr (Rev == 1)
         {
             const float t = fastTanh (c * kK1m1OverVd1);
             deriv = 1.0f + (kK1 - 1.0f) * tanhDeriv (t);
             return c + kVd1 * t;
         }
-        const float t = fastTanh (c * k3OverVd2);
-        deriv = 1.0f + 3.0f * tanhDeriv (t);
-        return c + kVd2 * t;
+        else
+        {
+            const float t = fastTanh (c * k3OverVd2);
+            deriv = 1.0f + 3.0f * tanhDeriv (t);
+            return c + kVd2 * t;
+        }
+    }
+
+    inline float nl (float c, float& deriv) const
+    {
+        return (revision == 1) ? nlT<1> (c, deriv) : nlT<2> (c, deriv);
     }
 
     // Constantes de calibración (ver docs/hardware-spec.md §3.5 y §4.2).

@@ -130,6 +130,7 @@ struct VoiceBlockParams
     float lpMg = 0.0f, lpEg = 0.0f;
     bool mgSyncPhaseValid = false;
     float mgSyncPhase = 0.0f;
+    float mgSyncBeats = 1.0f;
     float e1d = 0.0f, e2h = 0.0f, e2s = 0.0f;
     float invFs = 0.0f;
     float e1AttC = 0.0f, e1RelC = 0.0f, e2AttC = 0.0f, e2DecC = 0.0f, e2RelC = 0.0f;
@@ -140,6 +141,7 @@ struct VoiceBlockParams
     bool pExtSig = false, pGainIn = false, pHpfCut = false, pLpfCut = false;
     bool pKTrig = false, pE1Trig = false;
     bool trackPitch = false, pinkPatched = false, shPatched = false, vcaPatched = false;
+    bool anyPatched = false;
     float hpConstHz = 0.0f, lpConstHz = 0.0f;
     bool hpModActive = false, lpModActive = false, fmActive = false, ringNeeded = false;
     float mgPhaseInc = 0.0f, mgW = 0.5f, mgInvW = 2.0f, mgInv1mW = 2.0f;
@@ -176,6 +178,7 @@ struct VoiceBlockParams
         if (st.mgSync)
         {
             const float beats = cal::syncBeatsTable[cal::syncIndex (K (KnobId::mg_freq))];
+            bp.mgSyncBeats = beats;
             mgHz = (float) (st.bpm / 60.0) / beats;
             if (st.playing)
             {
@@ -228,6 +231,7 @@ struct VoiceBlockParams
         for (int j = 0; j < kNumJacks; ++j)
         {
             const int s = patch.src[(size_t) j];
+            if (s >= 0) bp.anyPatched = true;
             if (s == (int) JackId::esp_fv_out) bp.trackPitch = true;
             else if (s == (int) JackId::pink_out) bp.pinkPatched = true;
             else if (s == (int) JackId::sh_out) bp.shPatched = true;
@@ -331,179 +335,259 @@ public:
                   const Settings& st, const VoiceBlockParams& bp)
     {
         numEvents = 0;
-        auto in = [&] (JackId j, float normal) {
-            const int s = patch.src[(size_t) j];
-            if (s < 0) return normal;
-            // Rieles de ±15 V como el hardware: una realimentación por la patchera satura en vez de crecer sin
-            // límite, y un NaN que entre por un cable no se propaga.
-            return railV (outs[(size_t) s]);
-        };
+        if (n <= 0) return;
 
-        hpf.revision = lpf.revision = st.filterRev;
-
-        const int w1 = bp.w1, w2 = bp.w2;
-        const float pw = bp.pw;
-        const float lv1 = bp.lv1, lv2 = bp.lv2;
-        const float fmMg = bp.fmMg, fmEg = bp.fmEg;
-        const float hpBase = bp.hpBase, lpBase = bp.lpBase;
-        const float hpK = bp.hpK, lpK = bp.lpK;
-        const float hpMg = bp.hpMg, hpEg = bp.hpEg;
-        const float lpMg = bp.lpMg, lpEg = bp.lpEg;
+        const int rev = st.filterRev;
+        hpf.revision = lpf.revision = rev;
         if (bp.mgSyncPhaseValid) mg.phase = bp.mgSyncPhase;
-        const float e1d = bp.e1d, e2h = bp.e2h, e2s = bp.e2s;
-        const float invFs = bp.invFs;
-        const float e1AttC = bp.e1AttC, e1RelC = bp.e1RelC;
-        const float e2AttC = bp.e2AttC, e2DecC = bp.e2DecC, e2RelC = bp.e2RelC;
-        eg2.setHold (e2h);
+        eg2.setHold (bp.e2h);
 
-        const float vol = bp.vol;
-        const float portaCoef = bp.portaCoef;
-        const float espG = bp.espG, espLo = bp.espLo, espHi = bp.espHi;
-        const float espCv = bp.espCv, espTh = bp.espTh;
-        const bool pEspIn = bp.pEspIn;
-        const bool espIdle = (espIn == nullptr) && ! pEspIn && esp.isQuiet();
-        if (! espIdle) esp.setFilterCutoffs (espLo, espHi, fs);
-
-        const float analog = bp.analog;
-        const float hiss = bp.hiss;
-        const float nyq = bp.nyq;
-
-        const bool pTotal = bp.pTotal, pFreq = bp.pFreq;
-        const bool pVco12 = bp.pVco12, pVco2 = bp.pVco2;
-        const bool pExtSig = bp.pExtSig, pGainIn = bp.pGainIn;
-        const bool pHpfCut = bp.pHpfCut, pLpfCut = bp.pLpfCut;
-        const bool pinkPatched = bp.pinkPatched, shPatched = bp.shPatched, vcaPatched = bp.vcaPatched;
+        const bool espIdle = (espIn == nullptr) && ! bp.pEspIn && esp.isQuiet();
+        if (! espIdle) esp.setFilterCutoffs (bp.espLo, bp.espHi, fs);
         esp.trackPitch = bp.trackPitch;
-        const bool pKTrig = bp.pKTrig, pE1Trig = bp.pE1Trig;
-        const float hpConstHz = bp.hpConstHz, lpConstHz = bp.lpConstHz;
-        const bool hpModActive = bp.hpModActive, lpModActive = bp.lpModActive;
-        const bool fmActive = bp.fmActive, ringNeeded = bp.ringNeeded;
-        const float mgPhaseInc = bp.mgPhaseInc;
-        const float mgW = bp.mgW, mgInvW = bp.mgInvW, mgInv1mW = bp.mgInv1mW;
-        const float cvScale1 = bp.cvScale1, cvScale2 = bp.cvScale2;
+
+        // Sub-block-constant jack outputs written once instead of per oversampled sample.
+        outs[(size_t) JackId::kbd_trig_out] = gate ? 0.0f : 1.0f;
+        outs[(size_t) JackId::wheel_out] = st.wheel;
+        outs[(size_t) JackId::msw_out] = st.momentary ? 0.0f : 1.0f;
+
+        const bool hpZeroK = (bp.hpK <= 1e-6f);
+        const bool lpZeroK = (bp.lpK <= 1e-6f);
+        const float hpKfb = (rev == 1) ? (bp.hpK * Ms20Filter::kInvK1) : (bp.hpK * 0.25f);
+        const float lpKfb = (rev == 1) ? (bp.lpK * Ms20Filter::kInvK1) : (bp.lpK * 0.25f);
+
+        using FilterFn = float (*) (Ms20Filter&, float, float, float, float, float);
+        const FilterFn hpfFn = (rev == 1)
+            ? (hpZeroK ? &Ms20Filter::callT<Ms20Filter::Highpass, 1, true>
+                       : &Ms20Filter::callT<Ms20Filter::Highpass, 1, false>)
+            : (hpZeroK ? &Ms20Filter::callT<Ms20Filter::Highpass, 2, true>
+                       : &Ms20Filter::callT<Ms20Filter::Highpass, 2, false>);
+        const FilterFn lpfFn = (rev == 1)
+            ? (lpZeroK ? &Ms20Filter::callT<Ms20Filter::Lowpass, 1, true>
+                       : &Ms20Filter::callT<Ms20Filter::Lowpass, 1, false>)
+            : (lpZeroK ? &Ms20Filter::callT<Ms20Filter::Lowpass, 2, true>
+                       : &Ms20Filter::callT<Ms20Filter::Lowpass, 2, false>);
+
         float expo1Cur = fastExp2 (drift1Cur + detuneOct);
         float expo2Cur = fastExp2 (drift2Cur + detuneOct);
 
-        for (int i = 0; i < n; ++i)
+        if (! bp.anyPatched && espIdle)
         {
-            // ── Teclado (Hz/V) con portamento sobre la tensión ──
-            currentV += (targetV - currentV) * portaCoef;
-            const float kbdCv = currentV * 0.2f;
-            outs[(size_t) JackId::kbd_cv_out] = kbdCv;
-            outs[(size_t) JackId::kbd_trig_out] = gate ? 0.0f : 1.0f;
-            outs[(size_t) JackId::wheel_out] = st.wheel;
-            outs[(size_t) JackId::msw_out] = st.momentary ? 0.0f : 1.0f;
-
-            // ── Disparos S-trig: TRIG IN reemplaza al teclado (EG1 + EG2); EG 1 TRIG IN sólo EG1 ──
-            bool kbdGate = pKTrig ? trigIn.update (in (JackId::kbd_trig_in, 1.0f)) : gate;
-            if (gateRetrig) { kbdGate = false; gateRetrig = false; }
-            const bool e1Gate = pE1Trig ? e1TrigIn.update (in (JackId::eg1_trig_in, 1.0f)) : kbdGate;
-            if (kbdGate && ! prevKbdGate) { eg2.trigger (e2h); pendingNoteOn = true; }
-            if (! kbdGate && prevKbdGate) { eg2.release(); if (numEvents < (int) events.size()) events[(size_t) numEvents++] = { i, false, 0.0f }; }
-            if (e1Gate && ! prevE1Gate) eg1.trigger (e1d);
-            if (! e1Gate && prevE1Gate) eg1.release();
-            prevKbdGate = kbdGate; prevE1Gate = e1Gate;
-
-            // ── Moduladores ──
-            mg.processFast (mgPhaseInc, mgW, mgInvW, mgInv1mW);
-            const float e1 = eg1.processCoefs (e1AttC, e1RelC, invFs);
-            const float e2 = eg2.processCoefs (e2AttC, e2DecC, e2s, e2RelC, invFs);
-            outs[(size_t) JackId::mg_tri_out] = mg.tri * 0.5f;
-            outs[(size_t) JackId::mg_sq_out] = mg.pulse > 0.0f ? 1.0f : 0.0f;
-            outs[(size_t) JackId::eg1_out] = e1;
-            outs[(size_t) JackId::eg1_rev_out] = 1.0f - e1;
-            outs[(size_t) JackId::eg2_rev_out] = -e2;
-            if (pinkPatched)
+            // Fast unpatched path: no patchbay lookups, no ESP, no per-sample outs[] writes.
+            float lastKbdCv = 0.0f, lastE1 = 0.0f, lastE2 = 0.0f, lastY = 0.0f;
+            for (int i = 0; i < n; ++i)
             {
-                noise.process();
-                outs[(size_t) JackId::pink_out] = noise.pink * 0.8f;
-            }
-            else
-            {
-                noise.processWhiteOnly();
-            }
-            outs[(size_t) JackId::white_out] = noise.white * 0.5f;
+                currentV += (targetV - currentV) * bp.portaCoef;
+                const float kbdCv = currentV * 0.2f;
 
-            // S/H y MVCA: only step when their output is patched.
-            if (shPatched)
-                outs[(size_t) JackId::sh_out] = sh.process (in (JackId::sh_in, 0.0f), in (JackId::sh_clock_in, 1.0f));
-            if (vcaPatched)
-                outs[(size_t) JackId::vca_out] = in (JackId::vca_in, 0.0f) * clampf (in (JackId::vca_ctrl_in, e1), 0.0f, 1.2f);
-
-            // ── ESP ── (el detector de altura sólo corre si F∝V CV OUT tiene un cable)
-            if (! espIdle)
-            {
-                esp.processSample (in (JackId::esp_in, espIn != nullptr ? espIn[i] : 0.0f), espG, espCv, espTh, fs);
-                outs[(size_t) JackId::esp_amp_out] = esp.ampOut;
-                outs[(size_t) JackId::esp_bpf_out] = esp.bpfOut;
-                outs[(size_t) JackId::esp_fv_out] = esp.fvOut;
-                outs[(size_t) JackId::esp_env_out] = esp.envOut;
-                outs[(size_t) JackId::esp_trig_out] = esp.trigOut;
-            }
-
-            // ── VCO: CV lineal (Hz/V) × modulación exponencial (FREQ/TOTAL, 1 V/oct) ──
-            const float cv12 = pVco12 ? in (JackId::vco12_cv_in, kbdCv) : kbdCv;
-            const float cv2  = pVco2  ? in (JackId::vco2_cv_in, cv12)   : cv12;
-            const float total = pTotal ? in (JackId::total_in, 0.0f) : outs[(size_t) JackId::mg_tri_out];
-
-            // 0.3 Hz analog drift updated at base sample rate (every osDiv oversampled samples).
-            if (driftCounter == 0)
-            {
-                if (analog > 0.0f)
+                bool kbdGate = gate;
+                if (gateRetrig) { kbdGate = false; gateRetrig = false; }
+                if (kbdGate != prevKbdGate)
                 {
-                    // Base-rate equivalent of upstream 4x-rate 6.0f white drive: 6 / sqrt(4) = 3.0f (consistent across 2x/4x/8x).
-                    drift1Cur = analog * (0.010f * driftLp.process (rng.bipolar() * 3.0f) + 0.003f * staticDetune1);
-                    drift2Cur = analog * (0.010f * driftLp2.process (rng.bipolar() * 3.0f) + 0.004f * staticDetune2);
+                    if (kbdGate) { eg2.trigger (bp.e2h); pendingNoteOn = true; }
+                    else { eg2.release(); if (numEvents < (int) events.size()) events[(size_t) numEvents++] = { i, false, 0.0f }; }
+                    prevKbdGate = kbdGate;
+                }
+                if (kbdGate != prevE1Gate)
+                {
+                    if (kbdGate) eg1.trigger (bp.e1d);
+                    else eg1.release();
+                    prevE1Gate = kbdGate;
+                }
+
+                mg.processFast (bp.mgPhaseInc, bp.mgW, bp.mgInvW, bp.mgInv1mW);
+                const float e1 = eg1.processCoefs (bp.e1AttC, bp.e1RelC, bp.invFs);
+                const float e2 = eg2.processCoefs (bp.e2AttC, bp.e2DecC, bp.e2s, bp.e2RelC, bp.invFs);
+                noise.processWhiteOnly();
+
+                const float total = mg.tri * 0.5f;
+
+                if (driftCounter == 0)
+                {
+                    if (bp.analog > 0.0f)
+                    {
+                        drift1Cur = bp.analog * (0.010f * driftLp.process (rng.bipolar() * 3.0f) + 0.003f * staticDetune1);
+                        drift2Cur = bp.analog * (0.010f * driftLp2.process (rng.bipolar() * 3.0f) + 0.004f * staticDetune2);
+                    }
+                    else
+                    {
+                        drift1Cur = drift2Cur = 0.0f;
+                    }
+                    if (! bp.fmActive)
+                    {
+                        expo1Cur = fastExp2 (drift1Cur + detuneOct);
+                        expo2Cur = fastExp2 (drift2Cur + detuneOct);
+                    }
+                }
+                if (++driftCounter >= osDiv) driftCounter = 0;
+
+                float expo1 = expo1Cur, expo2 = expo2Cur;
+                if (bp.fmActive)
+                {
+                    const float fmOct = total * bp.fmMg + e1 * bp.fmEg;
+                    expo1 = fastExp2 (fmOct + drift1Cur + detuneOct);
+                    expo2 = fastExp2 (fmOct + drift2Cur + detuneOct);
+                }
+                const float cvPos = std::max (0.0f, kbdCv);
+                const float f1 = cvPos * bp.cvScale1 * expo1;
+                const float f2 = cvPos * bp.cvScale2 * expo2;
+                vco1.core.setFreqFast (std::min (f1, bp.nyq), bp.invFs);
+                vco2.core.setFreqFast (std::min (f2, bp.nyq), bp.invFs);
+                if (pendingNoteOn)
+                {
+                    pendingNoteOn = false;
+                    if (numEvents < (int) events.size()) events[(size_t) numEvents++] = { i, true, f1 };
+                }
+                const float a1 = vco1.process (bp.w1, bp.pw, bp.ringNeeded);
+                const float a2 = vco2.process (bp.w2, vco1.pulseOut);
+
+                float x = a1 * bp.lv1 + a2 * bp.lv2 + noise.white * bp.hiss;
+                const float hpHz = bp.hpModActive ? fastExp2 (clampf (bp.hpBase + total * bp.hpMg + e2 * bp.hpEg, 3.0f, 16.0f)) : bp.hpConstHz;
+                const float lpHz = bp.lpModActive ? fastExp2 (clampf (bp.lpBase + total * bp.lpMg + e2 * bp.lpEg, 3.0f, 16.0f)) : bp.lpConstHz;
+                x = hpfFn (hpf, x, hpHz, hpKfb, fs, bp.invFs);
+                x = lpfFn (lpf, x, lpHz, lpKfb, fs, bp.invFs);
+                const float gain = clampf (e2, 0.0f, 1.0f);
+                const float y = dcOut.process (x * gain) * bp.vol;
+
+                outL[i] += y * panL;
+                outR[i] += y * panR;
+                lastKbdCv = kbdCv; lastE1 = e1; lastE2 = e2; lastY = y;
+            }
+            outs[(size_t) JackId::kbd_cv_out]  = lastKbdCv;
+            outs[(size_t) JackId::mg_tri_out]  = mg.tri * 0.5f;
+            outs[(size_t) JackId::mg_sq_out]   = mg.pulse > 0.0f ? 1.0f : 0.0f;
+            outs[(size_t) JackId::eg1_out]     = lastE1;
+            outs[(size_t) JackId::eg1_rev_out] = 1.0f - lastE1;
+            outs[(size_t) JackId::eg2_rev_out] = -lastE2;
+            outs[(size_t) JackId::white_out]   = noise.white * 0.5f;
+            outs[(size_t) JackId::signal_out]  = lastY;
+            outs[(size_t) JackId::phones_out]  = lastY;
+        }
+        else
+        {
+            auto in = [&] (JackId j, float normal) {
+                const int s = patch.src[(size_t) j];
+                if (s < 0) return normal;
+                return railV (outs[(size_t) s]);
+            };
+
+            for (int i = 0; i < n; ++i)
+            {
+                // ── Teclado (Hz/V) con portamento sobre la tensión ──
+                currentV += (targetV - currentV) * bp.portaCoef;
+                const float kbdCv = currentV * 0.2f;
+                outs[(size_t) JackId::kbd_cv_out] = kbdCv;
+
+                // ── Disparos S-trig: TRIG IN reemplaza al teclado (EG1 + EG2); EG 1 TRIG IN sólo EG1 ──
+                bool kbdGate = bp.pKTrig ? trigIn.update (in (JackId::kbd_trig_in, 1.0f)) : gate;
+                if (gateRetrig) { kbdGate = false; gateRetrig = false; }
+                const bool e1Gate = bp.pE1Trig ? e1TrigIn.update (in (JackId::eg1_trig_in, 1.0f)) : kbdGate;
+                if (kbdGate && ! prevKbdGate) { eg2.trigger (bp.e2h); pendingNoteOn = true; }
+                if (! kbdGate && prevKbdGate) { eg2.release(); if (numEvents < (int) events.size()) events[(size_t) numEvents++] = { i, false, 0.0f }; }
+                if (e1Gate && ! prevE1Gate) eg1.trigger (bp.e1d);
+                if (! e1Gate && prevE1Gate) eg1.release();
+                prevKbdGate = kbdGate; prevE1Gate = e1Gate;
+
+                // ── Moduladores ──
+                mg.processFast (bp.mgPhaseInc, bp.mgW, bp.mgInvW, bp.mgInv1mW);
+                const float e1 = eg1.processCoefs (bp.e1AttC, bp.e1RelC, bp.invFs);
+                const float e2 = eg2.processCoefs (bp.e2AttC, bp.e2DecC, bp.e2s, bp.e2RelC, bp.invFs);
+                outs[(size_t) JackId::mg_tri_out] = mg.tri * 0.5f;
+                outs[(size_t) JackId::mg_sq_out] = mg.pulse > 0.0f ? 1.0f : 0.0f;
+                outs[(size_t) JackId::eg1_out] = e1;
+                outs[(size_t) JackId::eg1_rev_out] = 1.0f - e1;
+                outs[(size_t) JackId::eg2_rev_out] = -e2;
+                if (bp.pinkPatched)
+                {
+                    noise.process();
+                    outs[(size_t) JackId::pink_out] = noise.pink * 0.8f;
                 }
                 else
                 {
-                    drift1Cur = drift2Cur = 0.0f;
+                    noise.processWhiteOnly();
                 }
-                if (! fmActive)
+                outs[(size_t) JackId::white_out] = noise.white * 0.5f;
+
+                // S/H y MVCA: only step when their output is patched.
+                if (bp.shPatched)
+                    outs[(size_t) JackId::sh_out] = sh.process (in (JackId::sh_in, 0.0f), in (JackId::sh_clock_in, 1.0f));
+                if (bp.vcaPatched)
+                    outs[(size_t) JackId::vca_out] = in (JackId::vca_in, 0.0f) * clampf (in (JackId::vca_ctrl_in, e1), 0.0f, 1.2f);
+
+                // ── ESP ── (el detector de altura sólo corre si F∝V CV OUT tiene un cable)
+                if (! espIdle)
                 {
-                    expo1Cur = fastExp2 (drift1Cur + detuneOct);
-                    expo2Cur = fastExp2 (drift2Cur + detuneOct);
+                    esp.processSample (in (JackId::esp_in, espIn != nullptr ? espIn[i] : 0.0f), bp.espG, bp.espCv, bp.espTh, fs);
+                    outs[(size_t) JackId::esp_amp_out] = esp.ampOut;
+                    outs[(size_t) JackId::esp_bpf_out] = esp.bpfOut;
+                    outs[(size_t) JackId::esp_fv_out] = esp.fvOut;
+                    outs[(size_t) JackId::esp_env_out] = esp.envOut;
+                    outs[(size_t) JackId::esp_trig_out] = esp.trigOut;
                 }
-            }
-            if (++driftCounter >= osDiv) driftCounter = 0;
 
-            float expo1 = expo1Cur, expo2 = expo2Cur;
-            if (fmActive)
-            {
-                const float freq = pFreq ? in (JackId::freq_in, 0.0f) : e1;
-                const float fmOct = total * fmMg + freq * fmEg;
-                expo1 = fastExp2 (fmOct + drift1Cur + detuneOct);
-                expo2 = fastExp2 (fmOct + drift2Cur + detuneOct);
-            }
-            const float f1 = std::max (0.0f, cv12) * cvScale1 * expo1;
-            const float f2 = std::max (0.0f, cv2)  * cvScale2 * expo2;
-            vco1.core.setFreqFast (std::min (f1, nyq), invFs);
-            vco2.core.setFreqFast (std::min (f2, nyq), invFs);
-            if (pendingNoteOn)
-            {
-                pendingNoteOn = false;
-                if (numEvents < (int) events.size()) events[(size_t) numEvents++] = { i, true, f1 };
-            }
-            const float a1 = vco1.process (w1, pw, ringNeeded);
-            const float a2 = vco2.process (w2, vco1.pulseOut);
+                // ── VCO: CV lineal (Hz/V) × modulación exponencial (FREQ/TOTAL, 1 V/oct) ──
+                const float cv12 = bp.pVco12 ? in (JackId::vco12_cv_in, kbdCv) : kbdCv;
+                const float cv2  = bp.pVco2  ? in (JackId::vco2_cv_in, cv12)   : cv12;
+                const float total = bp.pTotal ? in (JackId::total_in, 0.0f) : outs[(size_t) JackId::mg_tri_out];
 
-            // ── Mezclador + EXT SIGNAL IN → HPF → LPF → VCA ──
-            float x = a1 * lv1 + a2 * lv2 + (pExtSig ? in (JackId::ext_sig_in, 0.0f) : 0.0f) + noise.white * hiss;
-            const float hpHz = hpModActive ? fastExp2 (clampf (hpBase + total * hpMg + (pHpfCut ? in (JackId::hpf_cut_in, e2) : e2) * hpEg, 3.0f, 16.0f)) : hpConstHz;
-            const float lpHz = lpModActive ? fastExp2 (clampf (lpBase + total * lpMg + (pLpfCut ? in (JackId::lpf_cut_in, e2) : e2) * lpEg, 3.0f, 16.0f)) : lpConstHz;
-            x = hpf.processFast (x, hpHz, hpK, fs, invFs);
-            x = lpf.processFast (x, lpHz, lpK, fs, invFs);
-            // VCA: EG2 + INITIAL GAIN, satura al sumar 5 V.
-            const float gain = clampf (e2 + (pGainIn ? in (JackId::gain_in, 0.0f) : 0.0f), 0.0f, 1.0f);
-            const float y = dcOut.process (x * gain) * vol;
+                // 0.3 Hz analog drift updated at base sample rate (every osDiv oversampled samples).
+                if (driftCounter == 0)
+                {
+                    if (bp.analog > 0.0f)
+                    {
+                        drift1Cur = bp.analog * (0.010f * driftLp.process (rng.bipolar() * 3.0f) + 0.003f * staticDetune1);
+                        drift2Cur = bp.analog * (0.010f * driftLp2.process (rng.bipolar() * 3.0f) + 0.004f * staticDetune2);
+                    }
+                    else
+                    {
+                        drift1Cur = drift2Cur = 0.0f;
+                    }
+                    if (! bp.fmActive)
+                    {
+                        expo1Cur = fastExp2 (drift1Cur + detuneOct);
+                        expo2Cur = fastExp2 (drift2Cur + detuneOct);
+                    }
+                }
+                if (++driftCounter >= osDiv) driftCounter = 0;
 
-            outs[(size_t) JackId::signal_out] = y;
-            outs[(size_t) JackId::phones_out] = y;
-            outL[i] += y * panL;
-            outR[i] += y * panR;
+                float expo1 = expo1Cur, expo2 = expo2Cur;
+                if (bp.fmActive)
+                {
+                    const float freq = bp.pFreq ? in (JackId::freq_in, 0.0f) : e1;
+                    const float fmOct = total * bp.fmMg + freq * bp.fmEg;
+                    expo1 = fastExp2 (fmOct + drift1Cur + detuneOct);
+                    expo2 = fastExp2 (fmOct + drift2Cur + detuneOct);
+                }
+                const float f1 = std::max (0.0f, cv12) * bp.cvScale1 * expo1;
+                const float f2 = std::max (0.0f, cv2)  * bp.cvScale2 * expo2;
+                vco1.core.setFreqFast (std::min (f1, bp.nyq), bp.invFs);
+                vco2.core.setFreqFast (std::min (f2, bp.nyq), bp.invFs);
+                if (pendingNoteOn)
+                {
+                    pendingNoteOn = false;
+                    if (numEvents < (int) events.size()) events[(size_t) numEvents++] = { i, true, f1 };
+                }
+                const float a1 = vco1.process (bp.w1, bp.pw, bp.ringNeeded);
+                const float a2 = vco2.process (bp.w2, vco1.pulseOut);
+
+                // ── Mezclador + EXT SIGNAL IN → HPF → LPF → VCA ──
+                float x = a1 * bp.lv1 + a2 * bp.lv2 + (bp.pExtSig ? in (JackId::ext_sig_in, 0.0f) : 0.0f) + noise.white * bp.hiss;
+                const float hpHz = bp.hpModActive ? fastExp2 (clampf (bp.hpBase + total * bp.hpMg + (bp.pHpfCut ? in (JackId::hpf_cut_in, e2) : e2) * bp.hpEg, 3.0f, 16.0f)) : bp.hpConstHz;
+                const float lpHz = bp.lpModActive ? fastExp2 (clampf (bp.lpBase + total * bp.lpMg + (bp.pLpfCut ? in (JackId::lpf_cut_in, e2) : e2) * bp.lpEg, 3.0f, 16.0f)) : bp.lpConstHz;
+                x = hpfFn (hpf, x, hpHz, hpKfb, fs, bp.invFs);
+                x = lpfFn (lpf, x, lpHz, lpKfb, fs, bp.invFs);
+                // VCA: EG2 + INITIAL GAIN, satura al sumar 5 V.
+                const float gain = clampf (e2 + (bp.pGainIn ? in (JackId::gain_in, 0.0f) : 0.0f), 0.0f, 1.0f);
+                const float y = dcOut.process (x * gain) * bp.vol;
+
+                outs[(size_t) JackId::signal_out] = y;
+                outs[(size_t) JackId::phones_out] = y;
+                outL[i] += y * panL;
+                outR[i] += y * panR;
+            }
         }
 
-        if (! gate && eg2.stage == Eg2::Idle && eg1.stage == Eg1::Idle && ! pKTrig) active = false;
+        if (! gate && eg2.stage == Eg2::Idle && eg1.stage == Eg1::Idle && ! bp.pKTrig) active = false;
         ledMg = mg.pulse > 0.0f; ledEg = eg1.y;
         ledEspPeak = esp.peak > 1.6f; ledEspTrig = esp.trigOut < 0.5f;
     }
@@ -562,6 +646,9 @@ public:
         for (auto& v : voices) v.hardStop();
         for (auto& g : groupNote) g = -1;
         rr = 0;
+        bpValid = false;
+        voiceLayoutValid = false;
+        cachedNv = -1;
         if (! keepNotes) heldCount = 0;
         else retriggerHeld();
     }
@@ -586,6 +673,8 @@ public:
         else              { downL2.reset(); downR2.reset(); up2.reset(); }
         for (auto& g : groupNote) g = -1;
         rr = 0;
+        bpValid = false;
+        voiceLayoutValid = false;
         retriggerHeld();
     }
 
@@ -673,7 +762,40 @@ public:
         const int nv = activeVoiceCount();
         const float bendSemis = bend * settings.bendRange;
         const bool selfTrig = patch.src[(size_t) JackId::kbd_trig_in] >= 0;
-        const VoiceBlockParams bp = VoiceBlockParams::compute (knobs, patch, settings, bendSemis, sr * (float) os);
+        const float osRate = sr * (float) os;
+        if (! bpValid
+            || cachedFs != osRate
+            || cachedBendSemis != bendSemis
+            || cachedAnalog != settings.analog
+            || cachedMgSync != settings.mgSync
+            || (settings.mgSync && cachedBpm != settings.bpm)
+            || std::memcmp (cachedKnobs.data(), knobs.data(), sizeof (knobs)) != 0
+            || std::memcmp (cachedPatch.src.data(), patch.src.data(), sizeof (patch.src)) != 0)
+        {
+            cachedBp = VoiceBlockParams::compute (knobs, patch, settings, bendSemis, osRate);
+            cachedKnobs = knobs;
+            cachedPatch = patch;
+            cachedFs = osRate;
+            cachedBendSemis = bendSemis;
+            cachedAnalog = settings.analog;
+            cachedMgSync = settings.mgSync;
+            cachedBpm = settings.bpm;
+            bpValid = true;
+        }
+        else if (settings.mgSync)
+        {
+            if (settings.playing)
+            {
+                const double ph = settings.ppq / cachedBp.mgSyncBeats;
+                cachedBp.mgSyncPhase = (float) (ph - std::floor (ph));
+                cachedBp.mgSyncPhaseValid = true;
+            }
+            else
+            {
+                cachedBp.mgSyncPhaseValid = false;
+            }
+        }
+        const VoiceBlockParams& bp = cachedBp;
         numMidiEvents = 0;
         for (int v = 0; v < kMaxVoices; ++v)
         {
@@ -694,11 +816,10 @@ public:
         }
 
         // Poli/unísono: 1/√N para que un acorde lleno no sature; mono queda con ~3 dB de margen.
-        const float g = settings.outputGain * 0.88f / std::sqrt ((float) nv);
+        if (nv != cachedNv) { cachedNv = nv; cachedSqrtNv = std::sqrt ((float) nv); }
+        const float g = settings.outputGain * 0.88f / cachedSqrtNv;
         float* L = outL; float* R = outR;
-        std::fill (L, L + n, 0.0f); std::fill (R, R + n, 0.0f);
-        downLRef.process (osL.data(), L, n, g);
-        downRRef.process (osR.data(), R, n, g);
+        Decimator::processStereo (downLRef, downRRef, osL.data(), osR.data(), L, R, n, g);
 
         if (fx.vocOn)
         {
@@ -820,6 +941,14 @@ private:
     void applyVoiceLayout()
     {
         const int u = unisonCount(), gN = groupCount();
+        if (voiceLayoutValid && lastLayoutU == u && lastLayoutG == gN
+            && lastDetuneCents == settings.detuneCents && lastSpread == settings.spread)
+            return;
+        voiceLayoutValid = true;
+        lastLayoutU = u;
+        lastLayoutG = gN;
+        lastDetuneCents = settings.detuneCents;
+        lastSpread = settings.spread;
         for (int g = 0; g < gN; ++g)
             for (int k = 0; k < u; ++k)
             {
@@ -869,6 +998,19 @@ private:
     std::array<int, kMaxVoices> groupNote {};
     int rr = 0, layoutVoices = -1, layoutUnison = -1;
     float bend = 0.0f;
+
+    // Cached sub-block derived parameters & voice layout (recomputed only on change).
+    VoiceBlockParams cachedBp {};
+    KnobValues cachedKnobs {};
+    PatchState cachedPatch {};
+    float cachedFs = -1.0f, cachedBendSemis = 0.0f, cachedAnalog = -1.0f;
+    bool cachedMgSync = false, bpValid = false;
+    double cachedBpm = -1.0;
+    bool voiceLayoutValid = false;
+    int lastLayoutU = -1, lastLayoutG = -1;
+    float lastDetuneCents = -1.0f, lastSpread = -1.0f;
+    int cachedNv = -1;
+    float cachedSqrtNv = 1.0f;
 };
 
 } // namespace dh

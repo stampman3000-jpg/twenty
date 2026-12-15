@@ -10,3 +10,6 @@ build_tests/
 *.png
 !screenshots/*.png
 .DS_Store
+plugins/*/presets/presets.json
+plugins/*/skins/GUI*.json
+__pycache__/

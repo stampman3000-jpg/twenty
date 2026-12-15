@@ -525,7 +525,7 @@ def build_page2():
         dr.ellipse([jx * SS - r, jy * SS - r, jx * SS + r, jy * SS + r], fill=(10, 11, 13, 255))
         manifest_jacks.append({
             "jack": idx, "id": jid, "isOutput": is_out,
-            "cx": jx, "cy": jy, "size": 46,
+            "cx": jx, "cy": jy, "size": 48,
             "visParam": 99 + idx, "tapParam": 134 + idx,
         })
 
@@ -600,9 +600,9 @@ def build_page2():
         {"param": 178, "id": "led_esp_trig", "cx": round(px(1534.9)), "cy": round(ye - 44), "size": 20, "strip": "led_2.png", "frames": 2},
     ]
     buttons = [
-        {"param": 171, "id": "pact_conn",  "x": 1008, "y": 144, "w": 118, "h": 38, "on": "btn_conn_on.png",  "off": "btn_conn_off.png"},
-        {"param": 172, "id": "pact_disc",  "x": 1138, "y": 144, "w": 118, "h": 38, "on": "btn_disc_on.png",  "off": "btn_disc_off.png"},
-        {"param": 173, "id": "pact_clear", "x": 1008, "y": 188, "w": 248, "h": 36, "on": "btn_clear_on.png", "off": "btn_clear_off.png"},
+        {"param": 171, "id": "pact_conn",  "x": 1008, "y": 132, "w": 118, "h": 48, "on": "btn_conn_on.png",  "off": "btn_conn_off.png"},
+        {"param": 172, "id": "pact_disc",  "x": 1138, "y": 132, "w": 118, "h": 48, "on": "btn_disc_on.png",  "off": "btn_disc_off.png"},
+        {"param": 173, "id": "pact_clear", "x": 1008, "y": 184, "w": 248, "h": 48, "on": "btn_clear_on.png", "off": "btn_clear_off.png"},
         {"param": 68,  "id": "momentary",  "x": 1146, "y": 476, "w": 104, "h": 88, "on": "btn_msw_on.png",   "off": "btn_msw_off.png"},
     ]
     wheel = {"param": 67, "id": "wheel", "x": 1028, "y": 448, "w": 76, "h": 146, "strip": "wheel_strip.png", "frames": 33}
@@ -1003,7 +1003,12 @@ def make_sounds_tile():
 def main():
     browser_images = os.path.join(INSTRUMENT_SKIN_DIR, "browser_images")
     os.makedirs(browser_images, exist_ok=True)
-    make_sounds_tile().save(os.path.join(browser_images, "soundsmode.png"), optimize=True)
+    import sys
+    sys.path.insert(0, os.path.join(os.environ["MPC_SDK"], "tools"))
+    from skin_art import track_edit_icon
+    tile = make_sounds_tile()
+    track_edit_icon(tile, os.path.join(browser_images, "trackedit.png"), focus=(0.78, 0.5), glow=True)
+    tile.save(os.path.join(browser_images, "soundsmode.png"), optimize=True)
 
     print("Rendering Page 1 (SYNTH PANEL)...")
     bg1, m1 = build_page1()
@@ -1032,21 +1037,21 @@ def main():
     save_to_all_skins("knob_ext_20way.png", make_knob_strip(56, 20, -140, 140, big=False, selector=True))
 
     print("Rendering 28-frame 1/4-inch jack & cable plug filmstrip...")
-    save_to_all_skins("jack_strip.png", make_jack_strip(46))
+    save_to_all_skins("jack_strip.png", make_jack_strip(48))
 
     # Alpha = 4 hit-plate (NEVER alpha = 0 on MPC hardware!)
-    hit = Image.new("RGBA", (46, 46), (255, 255, 255, 4))
-    save_to_all_skins("hit_46.png", hit)
+    hit = Image.new("RGBA", (48, 48), (255, 255, 255, 4))
+    save_to_all_skins("hit_48.png", hit)
 
     print("Rendering LEDs, buttons and control wheel...")
     save_to_all_skins("led_2.png", make_led_strip(20, 2))
     save_to_all_skins("led_4.png", make_led_strip(20, 4))
-    save_to_all_skins("btn_conn_off.png",  make_tactile_button(118, 38, "CONNECT", active=False))
-    save_to_all_skins("btn_conn_on.png",   make_tactile_button(118, 38, "CONNECT", active=True))
-    save_to_all_skins("btn_disc_off.png",  make_tactile_button(118, 38, "UNPATCH", active=False))
-    save_to_all_skins("btn_disc_on.png",   make_tactile_button(118, 38, "UNPATCH", active=True))
-    save_to_all_skins("btn_clear_off.png", make_tactile_button(248, 36, "CLEAR ALL CABLES", active=False, danger=True))
-    save_to_all_skins("btn_clear_on.png",  make_tactile_button(248, 36, "CLEAR ALL CABLES", active=True,  danger=True))
+    save_to_all_skins("btn_conn_off.png",  make_tactile_button(118, 48, "CONNECT", active=False))
+    save_to_all_skins("btn_conn_on.png",   make_tactile_button(118, 48, "CONNECT", active=True))
+    save_to_all_skins("btn_disc_off.png",  make_tactile_button(118, 48, "UNPATCH", active=False))
+    save_to_all_skins("btn_disc_on.png",   make_tactile_button(118, 48, "UNPATCH", active=True))
+    save_to_all_skins("btn_clear_off.png", make_tactile_button(248, 48, "CLEAR ALL CABLES", active=False, danger=True))
+    save_to_all_skins("btn_clear_on.png",  make_tactile_button(248, 48, "CLEAR ALL CABLES", active=True,  danger=True))
     save_to_all_skins("btn_msw_off.png",   make_msw_button(104, 88, pressed=False))
     save_to_all_skins("btn_msw_on.png",    make_msw_button(104, 88, pressed=True))
     save_to_all_skins("wheel_strip.png",   make_wheel_strip(76, 146, 33))

@@ -447,7 +447,7 @@
         "isOutput": false,
         "cx": 58,
         "cy": 131,
-        "size": 46,
+        "size": 48,
         "visParam": 99,
         "tapParam": 134
       },
@@ -457,7 +457,7 @@
         "isOutput": false,
         "cx": 184,
         "cy": 131,
-        "size": 46,
+        "size": 48,
         "visParam": 100,
         "tapParam": 135
       },
@@ -467,7 +467,7 @@
         "isOutput": false,
         "cx": 287,
         "cy": 131,
-        "size": 46,
+        "size": 48,
         "visParam": 101,
         "tapParam": 136
       },
@@ -477,7 +477,7 @@
         "isOutput": false,
         "cx": 386,
         "cy": 131,
-        "size": 46,
+        "size": 48,
         "visParam": 102,
         "tapParam": 137
       },
@@ -487,7 +487,7 @@
         "isOutput": false,
         "cx": 497,
         "cy": 131,
-        "size": 46,
+        "size": 48,
         "visParam": 103,
         "tapParam": 138
       },
@@ -497,7 +497,7 @@
         "isOutput": false,
         "cx": 615,
         "cy": 131,
-        "size": 46,
+        "size": 48,
         "visParam": 104,
         "tapParam": 139
       },
@@ -507,7 +507,7 @@
         "isOutput": true,
         "cx": 909,
         "cy": 60,
-        "size": 46,
+        "size": 48,
         "visParam": 105,
         "tapParam": 140
       },
@@ -517,7 +517,7 @@
         "isOutput": true,
         "cx": 909,
         "cy": 131,
-        "size": 46,
+        "size": 48,
         "visParam": 106,
         "tapParam": 141
       },
@@ -527,7 +527,7 @@
         "isOutput": true,
         "cx": 58,
         "cy": 224,
-        "size": 46,
+        "size": 48,
         "visParam": 107,
         "tapParam": 142
       },
@@ -537,7 +537,7 @@
         "isOutput": true,
         "cx": 233,
         "cy": 224,
-        "size": 46,
+        "size": 48,
         "visParam": 108,
         "tapParam": 143
       },
@@ -547,7 +547,7 @@
         "isOutput": true,
         "cx": 319,
         "cy": 224,
-        "size": 46,
+        "size": 48,
         "visParam": 109,
         "tapParam": 144
       },
@@ -557,7 +557,7 @@
         "isOutput": true,
         "cx": 663,
         "cy": 224,
-        "size": 46,
+        "size": 48,
         "visParam": 110,
         "tapParam": 145
       },
@@ -567,7 +567,7 @@
         "isOutput": false,
         "cx": 735,
         "cy": 260,
-        "size": 46,
+        "size": 48,
         "visParam": 111,
         "tapParam": 146
       },
@@ -577,7 +577,7 @@
         "isOutput": false,
         "cx": 821,
         "cy": 224,
-        "size": 46,
+        "size": 48,
         "visParam": 112,
         "tapParam": 147
       },
@@ -587,7 +587,7 @@
         "isOutput": true,
         "cx": 908,
         "cy": 224,
-        "size": 46,
+        "size": 48,
         "visParam": 113,
         "tapParam": 148
       },
@@ -597,7 +597,7 @@
         "isOutput": false,
         "cx": 145,
         "cy": 296,
-        "size": 46,
+        "size": 48,
         "visParam": 114,
         "tapParam": 149
       },
@@ -607,7 +607,7 @@
         "isOutput": true,
         "cx": 319,
         "cy": 296,
-        "size": 46,
+        "size": 48,
         "visParam": 115,
         "tapParam": 150
       },
@@ -617,7 +617,7 @@
         "isOutput": false,
         "cx": 407,
         "cy": 296,
-        "size": 46,
+        "size": 48,
         "visParam": 116,
         "tapParam": 151
       },
@@ -627,7 +627,7 @@
         "isOutput": false,
         "cx": 546,
         "cy": 296,
-        "size": 46,
+        "size": 48,
         "visParam": 117,
         "tapParam": 152
       },
@@ -637,7 +637,7 @@
         "isOutput": false,
         "cx": 821,
         "cy": 296,
-        "size": 46,
+        "size": 48,
         "visParam": 118,
         "tapParam": 153
       },
@@ -647,7 +647,7 @@
         "isOutput": true,
         "cx": 908,
         "cy": 296,
-        "size": 46,
+        "size": 48,
         "visParam": 119,
         "tapParam": 154
       },
@@ -657,7 +657,7 @@
         "isOutput": false,
         "cx": 58,
         "cy": 367,
-        "size": 46,
+        "size": 48,
         "visParam": 120,
         "tapParam": 155
       },
@@ -667,7 +667,7 @@
         "isOutput": true,
         "cx": 232,
         "cy": 367,
-        "size": 46,
+        "size": 48,
         "visParam": 121,
         "tapParam": 156
       },
@@ -677,7 +677,7 @@
         "isOutput": false,
         "cx": 318,
         "cy": 367,
-        "size": 46,
+        "size": 48,
         "visParam": 122,
         "tapParam": 157
       },
@@ -687,7 +687,7 @@
         "isOutput": true,
         "cx": 456,
         "cy": 367,
-        "size": 46,
+        "size": 48,
         "visParam": 123,
         "tapParam": 158
       },
@@ -697,7 +697,7 @@
         "isOutput": true,
         "cx": 546,
         "cy": 368,
-        "size": 46,
+        "size": 48,
         "visParam": 124,
         "tapParam": 159
       },
@@ -707,7 +707,7 @@
         "isOutput": true,
         "cx": 721,
         "cy": 368,
-        "size": 46,
+        "size": 48,
         "visParam": 125,
         "tapParam": 160
       },
@@ -717,7 +717,7 @@
         "isOutput": true,
         "cx": 818,
         "cy": 368,
-        "size": 46,
+        "size": 48,
         "visParam": 126,
         "tapParam": 161
       },
@@ -727,7 +727,7 @@
         "isOutput": true,
         "cx": 906,
         "cy": 368,
-        "size": 46,
+        "size": 48,
         "visParam": 127,
         "tapParam": 162
       },
@@ -737,7 +737,7 @@
         "isOutput": false,
         "cx": 56,
         "cy": 466,
-        "size": 46,
+        "size": 48,
         "visParam": 128,
         "tapParam": 163
       },
@@ -747,7 +747,7 @@
         "isOutput": true,
         "cx": 232,
         "cy": 466,
-        "size": 46,
+        "size": 48,
         "visParam": 129,
         "tapParam": 164
       },
@@ -757,7 +757,7 @@
         "isOutput": true,
         "cx": 408,
         "cy": 466,
-        "size": 46,
+        "size": 48,
         "visParam": 130,
         "tapParam": 165
       },
@@ -767,7 +767,7 @@
         "isOutput": true,
         "cx": 586,
         "cy": 466,
-        "size": 46,
+        "size": 48,
         "visParam": 131,
         "tapParam": 166
       },
@@ -777,7 +777,7 @@
         "isOutput": true,
         "cx": 818,
         "cy": 466,
-        "size": 46,
+        "size": 48,
         "visParam": 132,
         "tapParam": 167
       },
@@ -787,7 +787,7 @@
         "isOutput": true,
         "cx": 905,
         "cy": 466,
-        "size": 46,
+        "size": 48,
         "visParam": 133,
         "tapParam": 168
       }
@@ -817,9 +817,9 @@
         "param": 171,
         "id": "pact_conn",
         "x": 1008,
-        "y": 144,
+        "y": 132,
         "w": 118,
-        "h": 38,
+        "h": 48,
         "on": "btn_conn_on.png",
         "off": "btn_conn_off.png"
       },
@@ -827,9 +827,9 @@
         "param": 172,
         "id": "pact_disc",
         "x": 1138,
-        "y": 144,
+        "y": 132,
         "w": 118,
-        "h": 38,
+        "h": 48,
         "on": "btn_disc_on.png",
         "off": "btn_disc_off.png"
       },
@@ -837,9 +837,9 @@
         "param": 173,
         "id": "pact_clear",
         "x": 1008,
-        "y": 188,
+        "y": 184,
         "w": 248,
-        "h": 36,
+        "h": 48,
         "on": "btn_clear_on.png",
         "off": "btn_clear_off.png"
       },

@@ -270,7 +270,7 @@ def build_tui(manifest):
                     "version": 1,
                     "textStyle": {
                         "version": 1,
-                        "font": {"version": 1, "name": "Titillium Web", "style": "SemiBold", "height": float(lb["size"])},
+                        "font": {"version": 1, "name": "Titillium Web", "style": "SemiBold", "height": max(22.0, float(lb["size"]))},
                         "colour": lb["color"],
                         "justification": lb.get("just", "horizontallyCentred verticallyCentred"),
                         "case": "Original",
@@ -328,7 +328,7 @@ def build_tui(manifest):
             ))
             c.append(make_entry(
                 f"jtap_{j['id']}", "Button",
-                {"version": 2, "onImage": "hit_46.png", "offImage": "hit_46.png",
+                {"version": 2, "onImage": "hit_48.png", "offImage": "hit_48.png",
                  "buttonId": 1, "numButtonsInGroup": 1,
                  "handleName": f"Parameter {j['tapParam']}", "gestureBehaviour": "Instant"},
                 make_bounds(bx, by, sz, sz, focus="No", invalid="Show"),

@@ -2,6 +2,14 @@
 
 All notable changes to **Twenty** (`TWNT`) and **Twenty FX** (`TWFX`) are documented here.
 
+## 1.0.3 — 2026-12-15
+
+- **Fixes the CPU regression from 1.0.2 on the MPC One; bit-exact sound, all parameters and presets unchanged.**
+  - Cache the per-voice block parameters (`VoiceBlockParams`) and voice layout (`applyVoiceLayout`) instead of recomputing them every sub-block.
+  - Cut the ARM32 register spills in `Voice::process`, specialise the `Ms20Filter` path and couple the stereo `Decimator`.
+  - Verified bit-exact against the 1.0.2 output on all 56 factory presets, and the DSP validation and upstream comparison tests pass.
+- **Compatibility:** Same 182 parameters, parameter order and UIDs (`TWNT` / `TWFX`) as 1.0.0 to 1.0.2. Saved projects and automation are unaffected.
+
 ## 1.0.2 — 2026-12-09
 
 - **Expansion preset pack support (`bridge/AT20BankLoader.h`):** Automatically loads `.json` expansion packs from `<drive>/MPC Documents/Twenty Banks/` (persistent across plugin updates) and `<plugin folder>/Content/banks/`, appending them after the 56 factory presets sorted by category (`Bass: ...`, `Lead: ...`, `Pad: ...`). Reload the plugin after adding or removing packs.

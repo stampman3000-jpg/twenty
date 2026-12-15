@@ -32,6 +32,12 @@ Twenty is the instrument. Twenty FX puts the patchbay on an audio, drum or submi
 
 ---
 
+## What's New in 1.0.3
+
+- **CPU regression fix:** Fixes the CPU regression from 1.0.2 on the MPC One. Voice parameters and layout are now cached per block and the ARM32 voice code spills fewer registers. Sound is bit-exact, and all parameters and presets are unchanged.
+
+---
+
 ## What's New in 1.0.2
 
 - **Expansion preset packs:** Drop `.json` expansion packs into `<drive>/MPC Documents/Twenty Banks/` (persistent — survives plugin updates) or `<plugin folder>/Content/banks/`. Packs are appended automatically after the 56 factory presets in Twenty's preset picker, sorted by category.
@@ -57,16 +63,16 @@ Twenty supports third-party and user `.json` preset packs (either single-file pa
 
 On **MPC OS 3.10.1 or later**, turn on **Enable Enhancements** and **External Plugin Support** under **Preferences → Enhancements**. You can install either plugin through the [OpenMPC Plugin Manager](https://open-mpc.github.io/install.html). [Twenty catalogue page](https://open-mpc.github.io/p/twenty.html) · [Twenty FX catalogue page](https://open-mpc.github.io/p/twenty-fx.html)
 
-For the **1.0.2** release, pick the archive for your MPC from [GitHub Releases](https://github.com/stampman3000-jpg/twenty/releases/tag/v1.0.2).
+For the **1.0.3** release, pick the archive for your MPC from [GitHub Releases](https://github.com/stampman3000-jpg/twenty/releases/tag/v1.0.3).
 
-- **Gen1** uses `Twenty-1.0.2-mpc-armv7.zip` or `Twenty-FX-1.0.2-mpc-armv7.zip`.
-- **Gen2** uses `Twenty-1.0.2-mpc-aarch64.zip` or `Twenty-FX-1.0.2-mpc-aarch64.zip`.
+- **Gen1** uses `Twenty-1.0.3-mpc-armv7.zip` or `Twenty-FX-1.0.3-mpc-armv7.zip`.
+- **Gen2** uses `Twenty-1.0.3-mpc-aarch64.zip` or `Twenty-FX-1.0.3-mpc-aarch64.zip`.
 
 Unzip and copy the whole `Stampman3000 - VST - Twenty` or `Stampman3000 - VST - Twenty FX` folder from `portable/` into `VST2 Plugins` at the root of your drive. Open Twenty as an external instrument or add Twenty FX as an insert.
 
 ## Compatibility
 
-Twenty **1.0.2** was tested on a Gen1 **MPC One running MPC OS 3.10.1**. Both plugins have Gen1 and Gen2 builds. The test log covers the Twenty instrument on Gen1. [Hardware test log](tested.json)
+Twenty **1.0.3** was tested on a Gen1 **MPC One running MPC OS 3.10.1**. Both plugins have Gen1 and Gen2 builds. The test log covers the Twenty instrument on Gen1. [Hardware test log](tested.json)
 
 ---
 
@@ -90,7 +96,7 @@ On the MPC One, the Q-Link button cycles four columns. The four knobs, left to r
 
 **Screen Mode** follows the current SYNTH, PATCH, or EXT sub-tab. Tap Connect, Unpatch, and Clear All on PATCH and adjust Delay Tone on the EXT touch panel.
 
-Version **1.0.2** keeps the exact same 182 parameters, parameter IDs, parameter order, and plugin UIDs (`TWNT` / `TWFX`) as **1.0.0** and **1.0.1**, so existing presets, saved projects, and automation remain 100% compatible:
+Version **1.0.3** keeps the exact same 182 parameters, parameter IDs, parameter order, and plugin UIDs (`TWNT` / `TWFX`) as **1.0.0**, **1.0.1** and **1.0.2**, so existing presets, saved projects, and automation remain 100% compatible:
 
 - **4-voice / `2×` poly preset change:** Applies **only** when loading a factory poly/unison preset fresh. Saved MPC projects store the full parameter state chunk (`effGetChunk`/`effSetChunk`), so a saved project using 6–12 voices or `4×`/`8×` oversampling restores its exact saved settings unchanged.
 - **`±12` dial labels:** Artwork-only update — VCO 2 `PITCH` and Vocoder `FORMANT` already operated over ±12 semitones in 1.0.0/1.0.1, so saved projects and automation sound bit-for-bit identical.

@@ -48,9 +48,13 @@ int main(int argc, char** argv)
         void* ptr = nullptr;
         auto n = old->dispatcher(old, effGetChunk, 0, 0, &ptr, 0);
         if (n <= 0) return 2;
-        now->dispatcher(now, effSetChunk, 0, n, ptr, 0);
+        // MPC 3.11 restores the program number before the saved project state.
         now->dispatcher(now, effSetProgram, 0, i, nullptr, 0);
-        compare("edited chunk");
+        now->dispatcher(now, effSetChunk, 0, n, ptr, 0);
+        compare("edited project chunk");
+        // Older Sounds browser versions can also send a follow-up program change.
+        now->dispatcher(now, effSetProgram, 0, i, nullptr, 0);
+        compare("follow-up program selection");
     }
     std::printf("%d programs, %d mismatches\n", old->numPrograms, errors);
     for (auto fx : {old, now}) fx->dispatcher(fx, effClose, 0, 0, nullptr, 0);

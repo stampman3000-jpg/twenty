@@ -3,16 +3,16 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
-import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(os.environ["MPC_SDK"]) / "tools"))
 import presets as sdk
 
 
-def source(project, sounds, folder):
+def source(project, sounds, folder, first_number=None):
     desc = sdk.describe(str(project), sdk.load_manifest(str(project)))
     ids = [p["id"] for p in desc["params"]]
     entries = []
@@ -23,6 +23,8 @@ def source(project, sounds, folder):
         values = {k: int(v) if isinstance(v, float) and v.is_integer() else v for k, v in values.items()}
         name = re.sub(r'[/\\:*?"<>|\-]', ' ', sound["name"])
         entries.append(dict(name=" ".join(name.split()), folder=folder, values=values))
+    if entries and first_number is not None:
+        entries[0]["number"] = first_number
     data = {"presets": entries}
     # Supply the derived jack frames in the chunk, preserving all host-saved values on load.
     resolved = sdk.resolve(data, desc, sdk.Report())
@@ -30,9 +32,10 @@ def source(project, sounds, folder):
     for r in resolved:
         v = r["values"]
         commands.append(" ".join(f"{int(v[i])} {int(v[i+15])}" for i in range(69, 84)))
-    helper = project / "build/jack_frames"
-    subprocess.run(["clang++", "-std=c++17", ROOT / "tools/jack_frames.cpp", "-o", helper], check=True)
-    rows = subprocess.check_output([helper], input="\n".join(commands), text=True).splitlines()
+    with tempfile.TemporaryDirectory() as tmp:
+        helper = Path(tmp) / "jack_frames"
+        subprocess.run(["clang++", "-std=c++17", ROOT / "tools/jack_frames.cpp", "-o", helper], check=True)
+        rows = subprocess.check_output([helper], input="\n".join(commands), text=True).splitlines()
     if len(rows) != len(entries):
         raise ValueError("incomplete router output")
     for entry, row in zip(entries, rows):
@@ -48,26 +51,61 @@ def factory(sounds):
         source(ROOT / "plugins" / ("at20_" + kind), bank, "Factory")
 
 
-def convert(path):
+def previous_exports(output, folder, manifest):
+    """Identify earlier converter output without claiming other user files."""
+    exports = set()
+    for path in output.glob(f"*-{folder}-*.xpl"):
+        parts = sdk.parse_preset_filename(path.stem)
+        if path.is_symlink() or not path.is_file() or parts["group"] or parts["folder"] != folder:
+            continue
+        try:
+            plugin = sdk.read_xpl(path)["plugin"]
+        except (sdk.PresetError, ValueError):
+            continue
+        if (plugin.get("sdkPresets") == sdk.SDK_STAMP_VERSION and plugin.get("file") == sdk.plugin_identifier(manifest)
+                and plugin.get("uid") == f"{sdk.plugin_uid(manifest):x}"
+                and plugin.get("manufacturer") == manifest["manufacturer"]):
+            exports.add(path.name)
+    return exports
+
+
+def convert(path, output_root=ROOT / "dist"):
     bank = json.loads(path.read_text())
-    folder = path.stem
+    folder = " ".join(path.stem.split())
     if not re.fullmatch(r"[\w ]+", folder) or folder.lower() == "factory":
         raise ValueError("Use a bank filename of letters, digits, spaces or underscores")
     project = ROOT / "plugins/at20_mpc"
     init = json.loads((project / "presets/presets.json").read_text())["presets"][0]["values"]
     sounds = [{"name": p["name"], "values": {**init, **bank.get("base", {}), **p["params"]}}
               for p in bank.get("candidates", bank.get("presets", []))]
-    output = ROOT / "dist" / folder
+    if not sounds:
+        raise ValueError("The bank has no presets")
+    # MPC sorts the whole filename and loads the first XPL on instantiation. Leave
+    # 001–056 for Factory and keep all numbers this converter writes the same width.
+    first_number = 100
+    while first_number + len(sounds) - 1 >= first_number * 10:
+        first_number *= 10
+    output = output_root / folder
+    if output.is_symlink():
+        raise ValueError(f"The bank output must be a directory, not a symlink: {output}")
     output.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         stage = Path(tmp)
         (stage / "plugin.json").symlink_to(project / "plugin.json")
         (stage / "build").symlink_to(project / "build")
-        source(stage, sounds, folder)
+        source(stage, sounds, folder, first_number=first_number)
         sdk.build(str(stage), str(stage))
+        files = {preset.name: preset for preset in (stage / "Presets").glob("*.xpl")}
+        old = previous_exports(output, folder, sdk.load_manifest(str(project)))
+        for name in files.keys() - old:
+            dest = output / name
+            if dest.exists() or dest.is_symlink():
+                raise FileExistsError(f"The export would overwrite an existing file: {dest}")
         output.mkdir(exist_ok=True)
-        for preset in (stage / "Presets").glob("*.xpl"):
-            preset.replace(output / preset.name)
+        for name, preset in files.items():
+            preset.replace(output / name)
+        for name in old - files.keys():
+            (output / name).unlink(missing_ok=True)
     print(f"{len(sounds)} presets in {output}")
 
 

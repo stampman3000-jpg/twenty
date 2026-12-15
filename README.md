@@ -38,13 +38,13 @@ SDK 1.2 brings larger touch targets, a Track Edit icon for Twenty and macOS wind
 
 ### Factory and expansion sounds
 
-Choose **Factory** in the MPC preset browser for 56 instrument sounds or 22 effects. The default sounds remain Init (Normal) and Filter FX. The plugin no longer scans Twenty Banks or Content/banks for JSON. Keep the original packs. After building, convert a Twenty instrument bank containing a base and candidates or presets with params using
+MPC reads 56 instrument sounds and 22 effects from each plugin's `Presets/` folder. `Factory` is the folder label in the XPL filenames. In Sounds mode, MPC 3.11 shows a separate Factory bank tile when a desktop expansion bank is present. The first presets are Init (Normal) and Filter FX. To bring a Twenty JSON pack forward, keep the original and convert it after building.
 
 ```bash
 python3 tools/xpl.py dist/MyBank.json
 ```
 
-Copy the resulting .xpl files from dist/MyBank/ into the instrument's Presets/ directory alongside the factory files. Keep a backup outside the plugin folder and restore the files after replacing it. The converter handles Twenty parameter packs. Individual upstream AT20V knob/settings files use the factory generator.
+Copy the resulting `.xpl` files from `dist/MyBank/` into Twenty's `Presets/` alongside the factory files. The converter numbers the pack after Factory so MPC still starts with Init. Replace the earlier pack files if you already copied an export starting at `001`. Keep a backup outside the plugin folder and restore the pack after replacing it. The converter handles Twenty parameter packs. Individual upstream AT20V knob/settings files use the factory generator. See [the migration guide](docs/SDK-1.2-MIGRATION.md#4-choose-the-preset-model) for desktop expansion bank locations.
 
 ## Install
 
@@ -52,10 +52,12 @@ On **MPC OS 3.10.1 or later**, turn on **Enable Enhancements** and **External Pl
 
 For **1.1.0** use the local catalogue builds below. Public downloads remain at [GitHub Releases](https://github.com/stampman3000-jpg/twenty/releases).
 
-- **Gen1** uses `Twenty-1.1.0-mpc-armv7.zip` or `Twenty-FX-1.1.0-mpc-armv7.zip`.
-- **Gen2** uses `Twenty-1.1.0-mpc-aarch64.zip` or `Twenty-FX-1.1.0-mpc-aarch64.zip`.
+- **Gen1 (armv7)**, including MPC Live II and X SE, uses `Twenty-1.1.0-mpc-armv7.zip` or `Twenty-FX-1.1.0-mpc-armv7.zip`.
+- **Gen2 (aarch64)**, including MPC Live III and XL, uses `Twenty-1.1.0-mpc-aarch64.zip` or `Twenty-FX-1.1.0-mpc-aarch64.zip`.
 
 Unzip and copy the whole `Stampman3000 - VST - Twenty` or `Stampman3000 - VST - Twenty FX` folder from `portable/` into `VST2 Plugins` at the root of your drive. Open Twenty as an external instrument or add Twenty FX as an insert.
+
+The full local build folder for each plugin holds both ARM libraries and both unsigned macOS bundles. Use it for desktop testing with MPC 3.10.2 or newer. Each Gen1 or Gen2 folder-only zip and each catalogue archive carries one standalone library. [Desktop testing and packaging](docs/SDK-1.2-MIGRATION.md#6-desktop-testing-and-packaging)
 
 ## Compatibility
 

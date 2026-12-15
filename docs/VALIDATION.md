@@ -5,8 +5,9 @@
 SDK v1.2 (0e1866d), Zig 0.17.1. Both builds had zero validation warnings or errors. SDK previews reported zero problems across 13 instrument and 12 effect views. The macOS bundles are unsigned and have not been installed. No device tests were performed for this version.
 
 - Q-Link tests 2/2, DSP 20/20, upstream 7/7 (100.9–130.3 dB SNR), native integration 16/16 and host_sim 19/19 instrument and 20/20 effect.
-- Compared 56 instrument and 22 effect files with the previous native programs. For each, changed volume in the old instance, saved its chunk, restored it in the new instance and sent the old program number. Zero mismatches at indices 0–133 with normalized tolerance 1e-5. This checks saved sound, routing, colours and badges. Device project loading and program-number-only recall are separate issues.
+- Compared 56 instrument and 22 effect files with the previous native programs. For each, changed volume in the old instance, saved its chunk and sent the old program number before restoring the state. Also checked the follow-up program change seen in older Sounds browsers. Zero mismatches at indices 0–133 with normalized tolerance 1e-5. This checks saved sound, routing, colours and badges. Device project loading and program-number-only recall are separate issues.
 - Two-second host_sim WAV renders from XPL parameters passed without NaN/Inf. Peak and RMS in dBFS were −2.6/−8.2 for Init, −3.9/−19.1 for Synthe Bass, −3.4/−16.9 for Hammond Organ and −2.4/−17.4 for Filter FX.
+- MPC 3.11 host SDK audit confirmed the platform keys, default skins and browser images in both build folders. Both strict build and preset checks passed. A fixture confirmed private XPL exports sort after Factory and replace earlier exports. The four direct zips and four catalogue zips each carried their requested ARM binary and the exact free Factory set.
 
 ### Desktop CPU comparison
 

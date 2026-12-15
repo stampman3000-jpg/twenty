@@ -4,6 +4,7 @@
 
 - Build with SDK 1.2 for both MPC generations and unsigned macOS testing. Enlarge patch controls and labels, add the instrument Track Edit icon, desktop layouts and FX knob mappings.
 - Replace built-in programs and runtime JSON scanning with Factory XPL files and an offline instrument bank converter. Preserve parameter order, state and DSP. Back up JSON expansions before updating.
+- Check the shared build folder and hardware-only archives against MPC 3.11's host rules. Number converted expansions after Factory so adding a pack preserves the startup sound.
 
 All notable changes to **Twenty** (`TWNT`) and **Twenty FX** (`TWFX`) are documented here.
 

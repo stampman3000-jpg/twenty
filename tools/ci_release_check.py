@@ -7,6 +7,9 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import shutil
+import tempfile
+import zipfile
 
 OPEN_MPC_TOOLS = Path(os.environ["OPEN_MPC"]) / "tools"
 sys.path.insert(0, str(OPEN_MPC_TOOLS))
@@ -31,11 +34,41 @@ def package_and_check(project, repo, license_id):
     name, version = plugin["name"], plugin["version"]
     slug = re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-")
     folder = project / "build" / f"{plugin['manufacturer']} - VST - {name}"
-    subprocess.run(
-        [sys.executable, str(OPEN_MPC_TOOLS / "sdk_release.py"), str(folder),
-         "--version", version, "--id", slug.lower(), "--repo", repo, "--license", license_id, "-o", "dist"],
-        check=True,
-    )
+    # Open MPC copies every extra file. Stage only the hardware SDK payload.
+    with tempfile.TemporaryDirectory() as tmp:
+        stage = Path(tmp) / folder.name
+        for sub in ("Plugin Skins", "Presets"):
+            shutil.copytree(folder / sub, stage / sub, ignore=shutil.ignore_patterns(".DS_Store", "*.sh"))
+        shutil.copy2(folder / "version.xml", stage)
+        if plugin["kind"] == "instrument":
+            for image in ("soundsmode.png", "trackedit.png"):
+                if not (stage / "Plugin Skins/browser_images" / image).is_file():
+                    raise SystemExit(f"Missing {image}")
+        files = list((stage / "Presets").iterdir())
+        expected = 56 if plugin["uid"] == "TWNT" else 22
+        if len(files) != expected or any(not f.match("???-Factory-*.xpl") for f in files):
+            raise SystemExit("Unexpected preset payload")
+        (stage / "VST").mkdir()
+        for key in ("file32", "file64"):
+            shutil.copy2(folder / plugin[key], stage / plugin[key])
+        (stage / "plugin.json").write_text(json.dumps(plugin, indent=2))
+        subprocess.run(
+            [sys.executable, str(OPEN_MPC_TOOLS / "sdk_release.py"), str(stage),
+             "--version", version, "--id", slug.lower(), "--repo", repo, "--license", license_id, "-o", "dist"],
+            check=True,
+        )
+        for gen, keep, drop in (("Gen1", "file32", "file64"), ("Gen2", "file64", "file32")):
+            manifest = dict(plugin)
+            del manifest[drop]
+            with zipfile.ZipFile(f"dist/{slug}-{version}-{gen}.zip", "w", zipfile.ZIP_DEFLATED) as z:
+                for f in sorted(stage.rglob("*")):
+                    if not f.is_file() or f == stage / plugin[drop]:
+                        continue
+                    dest = str(f.relative_to(stage.parent))
+                    if f == stage / "plugin.json":
+                        z.writestr(dest, json.dumps(manifest, indent=2))
+                    else:
+                        z.write(f, dest)
 
     for arch, key in (("armv7", "file32"), ("aarch64", "file64")):
         path = Path("dist") / f"{slug}-{version}-mpc-{arch}.zip"

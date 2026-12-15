@@ -17,7 +17,7 @@ jobs:
     name: Build and check packages
     runs-on: ubuntu-latest
     env:
-      MPC_SDK_REV: febd2ca5bd9eb16c4a412837196e145566bc981b
+      MPC_SDK_REV: 0e1866d2bb7d7527b4a1bde532aa754516bd0544
       OPEN_MPC_REV: ae79864450f820d5af8d365cce976b0a6c7fdfb6
 
     steps:
@@ -52,9 +52,6 @@ jobs:
           echo "MPC_SDK=$sdk" >> "$GITHUB_ENV"
           echo "OPEN_MPC=$open_mpc" >> "$GITHUB_ENV"
 
-      - name: Run host tests
-        run: bash tools/run_tests.sh
-
       - name: Install Pillow
         shell: bash
         run: |
@@ -65,10 +62,10 @@ jobs:
       - name: Build ARMv7 and AArch64
         shell: bash
         run: |
-          python3 tools/gen_ui_assets.py
-          python3 tools/gen_skins.py
-          python3 "$MPC_SDK/tools/build.py" plugins/at20_mpc --target all
-          python3 "$MPC_SDK/tools/build.py" plugins/at20_fx --target all
+          bash tools/build_all.sh
+
+      - name: Run host tests
+        run: bash tools/run_tests.sh
 
       - name: Package catalogue zips and check releases
         run: python3 tools/ci_release_check.py --repo stampman3000-jpg/twenty --license AGPL-3.0-or-later plugins/at20_mpc plugins/at20_fx
@@ -76,6 +73,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ci-twenty-${{ github.sha }}
-          path: dist/*.zip
+          path: dist/Twenty*-mpc-*.zip
           if-no-files-found: error
           retention-days: 7

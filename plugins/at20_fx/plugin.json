@@ -12,5 +12,15 @@
   "file32": "VST/twenty-fx-arm32.so",
   "file64": "VST/twenty-fx-arm64.so",
   "description": "Ported to MPC by Stampman3000. All synthesis DSP is Audio Tools' AT20V (github.com/palmereta/audio_tools), unchanged; I only did the MPC port.",
+  "knobs": [
+    {"parameter": 17, "label": "LP Cut"},
+    {"parameter": 18, "label": "LP Peak"},
+    {"parameter": 13, "label": "HP Cut"}
+  ],
+  "shiftKnobs": [
+    {"parameter": 14, "label": "HP Peak"},
+    {"parameter": 62, "label": "Delay"},
+    {"parameter": 66, "label": "Reverb"}
+  ],
   "license": "AGPL-3.0-or-later"
 }

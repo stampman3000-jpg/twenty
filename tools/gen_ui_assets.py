@@ -557,17 +557,17 @@ def build_page2():
     draw_text(img, "PATCH ROUTING", 1132 * SS, 30 * SS, 21, fill=ACCENT_GOLD, cond=0.78, track=0.08)
     dr.rounded_rectangle([1006 * SS, 48 * SS, 1258 * SS, 92 * SS], radius=5 * SS,
                          fill=(12, 13, 15, 255), outline=(68, 70, 78, 255), width=2)
-    draw_text(img, "TAP OUT JACK THEN IN JACK", 1132 * SS, 106 * SS, 15, fill=INK_DIM, cond=0.76, track=0.04)
+    draw_text(img, "TAP OUT JACK THEN IN JACK", 1132 * SS, 102 * SS, 15, fill=INK_DIM, cond=0.76, track=0.04)
 
     # Color legend dots (6 AT20V colors)
     for ci, (_, rgb, _) in enumerate(CABLE_COLORS):
         dx = (1024 + ci * 43) * SS
-        dy = 126 * SS
+        dy = 121 * SS
         dr.ellipse([dx - 8 * SS, dy - 8 * SS, dx + 8 * SS, dy + 8 * SS], fill=rgb + (255,), outline=INK_DIM, width=1)
         draw_text(img, str(ci + 1), dx, dy, 15, fill=CABLE_COLORS[ci][2] + (255,), cond=1.0)
 
     # Section B: Direct Route Editor
-    dr.line([(1002 * SS, 232 * SS), (1262 * SS, 232 * SS)], fill=DIVIDER, width=int(2.0 * SS))
+    dr.line([(1002 * SS, 236 * SS), (1262 * SS, 236 * SS)], fill=DIVIDER, width=int(2.0 * SS))
     draw_text(img, "DIRECT ROUTE EDITOR", 1132 * SS, 248 * SS, 19, cond=0.76, track=0.06)
     draw_text(img, "SOURCE (OUT)", 1066 * SS, 270 * SS, 16, fill=INK_DIM, cond=0.78)
     draw_text(img, "DEST (IN)",    1198 * SS, 270 * SS, 16, fill=INK_DIM, cond=0.78)
@@ -1007,7 +1007,10 @@ def main():
     sys.path.insert(0, os.path.join(os.environ["MPC_SDK"], "tools"))
     from skin_art import track_edit_icon
     tile = make_sounds_tile()
-    track_edit_icon(tile, os.path.join(browser_images, "trackedit.png"), focus=(0.78, 0.5), glow=True)
+    badge = Image.new("RGB", (110, 110), ACCENT_GOLD[:3])
+    draw = ImageDraw.Draw(badge)
+    draw.ellipse((11, 11, 98, 98), fill=PANEL_INSET[:3], outline=ACCENT_RED[:3], width=5)
+    track_edit_icon(badge, os.path.join(browser_images, "trackedit.png"), glow=True)
     tile.save(os.path.join(browser_images, "soundsmode.png"), optimize=True)
 
     print("Rendering Page 1 (SYNTH PANEL)...")

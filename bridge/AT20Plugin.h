@@ -17,7 +17,7 @@
 
 #include "AT20Params.h"
 #include "AT20Presets.generated.h"
-#include "AT20BankLoader.h"
+
 #include "../dsp/Engine.h"
 #include "../dsp/PatchRouter.h"
 #include "mpc_plugin.h"
@@ -51,11 +51,6 @@ public:
         // Register all 182 parameters in frozen ParamIdx order.
         registerAllParams (*this);
 
-        // Register built-in factory presets + any expansion JSON banks dropped into
-        // Content/banks/ or <drive>/MPC Documents/Twenty Banks/ (appended right after Factory!).
-        registerPrograms();
-
-        // Initialize engine & state from Program 0.
         applyProgramInitialState();
 
         // Start lightweight UI notifier worker (pushes derived visual params off audio/setParam threads).
@@ -76,7 +71,7 @@ public:
             info.name         = "Twenty FX";
             info.vendor       = "Stampman3000";
             info.uniqueId     = MPC_FOURCC ('T', 'W', 'F', 'X');
-            info.version      = 1000;
+            info.version      = 1100;
             info.isInstrument = false;
             info.numInputs    = 2;
             info.numOutputs   = 2;
@@ -90,7 +85,7 @@ public:
             info.name         = "Twenty";
             info.vendor       = "Stampman3000";
             info.uniqueId     = MPC_FOURCC ('T', 'W', 'N', 'T');
-            info.version      = 1000;
+            info.version      = 1100;
             info.isInstrument = true;
             info.numInputs    = 0;
             info.numOutputs   = 2;
@@ -279,7 +274,7 @@ public:
         }
         if (index == P_STAT_PRESET)
         {
-            const char* pname = programName (currentProgram());
+            const char* pname = IsFx ? "Twenty FX" : "Twenty";
             const char* rev = getInt (P_FILTER_REV) == 1 ? "OTA" : "K35";
             const int actV = activeVoicesTelemetry_.load (std::memory_order_relaxed);
             char buf[48];
@@ -318,25 +313,10 @@ public:
         if (! data || size == 0) return;
         std::lock_guard<std::mutex> lk (routerMtx_);
         if (patchRouter_.deserialize (data, size))
+        {
             syncPatchRouterToAudioLocked();
-    }
-
-    // MPC's Sounds browser sends effSetProgram right after effSetChunk when loading an .xpl preset.
-    // Guard against that immediate re-pick so the loaded .xpl state is not stomped by a factory program.
-    void noteChunkLoaded()
-    {
-        const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds> (
-            std::chrono::steady_clock::now().time_since_epoch()).count();
-        lastChunkLoadMs_.store (nowMs, std::memory_order_release);
-    }
-
-    bool shouldIgnorePostChunkSetProgram() const
-    {
-        const int64_t t = lastChunkLoadMs_.load (std::memory_order_acquire);
-        if (t <= 0) return false;
-        const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds> (
-            std::chrono::steady_clock::now().time_since_epoch()).count();
-        return (nowMs - t) < 500;
+            syncVisualsLocked (false);
+        }
     }
 
     void process (mpc::ProcessContext& ctx) override
@@ -678,85 +658,14 @@ private:
         setLatency ((int) std::lround (d));
     }
 
-    void registerPrograms()
-    {
-        if constexpr (IsFx)
-        {
-            // Order FX presets: Effect (Filter FX first!), Vocoder/AudioIn, Self-Playing, Init.
-            std::vector<int> order;
-            for (int i = 0; i < kFactoryPresetCount; ++i)
-                if (kFactoryPresets[i].fxOrder >= 0) order.push_back (i);
-            std::stable_sort (order.begin(), order.end(), [] (int a, int b) {
-                return kFactoryPresets[a].fxOrder < kFactoryPresets[b].fxOrder;
-            });
-            for (int idx : order)
-                addPresetProgram (kFactoryPresets[idx]);
-        }
-        else
-        {
-            // Instrument: Init (Normal Setting) at Program 0, followed by all 55 AT20V factory presets.
-            for (int i = 0; i < kFactoryPresetCount; ++i)
-                addPresetProgram (kFactoryPresets[i]);
-        }
-
-        // Append any expansion JSON packs from Content/banks/ or <drive>/MPC Documents/Twenty Banks/
-        // directly after the factory presets, grouped by category (e.g. "Bass: Rubber", "Pad: Swell").
-        std::vector<std::string> paramIds;
-        paramIds.reserve (kPresetParamCount);
-        for (int i = 0; i < kPresetParamCount; ++i)
-            paramIds.push_back (param (i).id);
-        BankManager bm;
-        bm.init (IsFx, mpc::detail::computePluginFolder(), paramIds);
-        for (const auto& bank : bm.banks())
-        {
-            if (bank.isFactory) continue;
-            std::vector<const BankPreset*> sorted;
-            sorted.reserve (bank.presets.size());
-            for (const auto& p : bank.presets) sorted.push_back (&p);
-            std::stable_sort (sorted.begin(), sorted.end(), [] (const BankPreset* a, const BankPreset* b) {
-                return a->category < b->category;
-            });
-            for (const BankPreset* bp : sorted)
-            {
-                std::string label = bp->name;
-                if (! bp->category.empty() && bp->category != "User")
-                {
-                    std::string cat = bp->category;
-                    if (cat.size() + 2 + bp->name.size() > 23 && cat.size() > 3)
-                        cat = cat.substr (0, 3);
-                    label = cat + ": " + bp->name;
-                }
-                if (label.size() > 23) label.resize (23);
-                FactoryPreset fp { label.c_str(), bp->category.c_str(), 0, bp->values };
-                addPresetProgram (fp);
-            }
-        }
-    }
-
-    void addPresetProgram (const FactoryPreset& fp)
-    {
-        // Only store musical + patch + jack visual params (0..P_JACK_TAP_BASE-1) so setProgram never touches tap/action buttons.
-        std::vector<float> vals (P_JACK_TAP_BASE, 0.0f);
-        for (int i = 0; i < kPresetParamCount && i < P_JACK_TAP_BASE; ++i)
-            vals[(size_t) i] = fp.values[(size_t) i];
-
-        // Precompute exact initial visual frames for all 35 jacks for this preset!
-        PatchRouter tmp;
-        for (int i = 0; i < kNumInputJacks; ++i)
-        {
-            const int srcChoice = (int) std::lround (vals[(size_t) (P_PATCH_SRC_BASE + i)]);
-            const int col       = (int) std::lround (vals[(size_t) (P_PATCH_COL_BASE + i)]);
-            tmp.setInputSourceChoice (i, srcChoice, col);
-        }
-        for (int j = 0; j < kNumJacks; ++j)
-            vals[(size_t) (P_JACK_VIS_BASE + j)] = (float) tmp.visualFrameForJack (j);
-
-        addProgram (fp.name, std::move (vals));
-    }
-
     void applyProgramInitialState()
     {
-        setProgram (0);
+        const FactoryPreset* initial = &kFactoryPresets[0];
+        if constexpr (IsFx)
+            for (const auto& p : kFactoryPresets)
+                if (p.fxOrder == 0) { initial = &p; break; }
+        for (int i = 0; i < kPresetParamCount; ++i)
+            storeParamQuiet (i, initial->values[i]);
         std::lock_guard<std::mutex> lk (routerMtx_);
         for (int i = 0; i < kNumInputJacks; ++i)
             patchRouter_.setInputSourceChoice (i, getInt (P_PATCH_SRC_BASE + i), getInt (P_PATCH_COL_BASE + i));
@@ -846,7 +755,7 @@ private:
     void uiWorkerLoop()
     {
         int prevLedMg = -1, prevLedEg1 = -1, prevLedPeak = -1, prevLedTrig = -1, prevLedVoc = -1, prevActV = -1;
-        int prevProg = -1;
+
         int tick = 0;
 
         while (! stopWorker_.load (std::memory_order_acquire))
@@ -857,15 +766,6 @@ private:
             tick = 0;
 
             if (! readyForHostNotify_.load (std::memory_order_acquire)) continue;
-
-            // Check if host switched built-in program (updates status readout).
-            const int prog = currentProgram();
-            if (prog != prevProg)
-            {
-                prevProg = prog;
-                bumpStatusCounter (P_STAT_PRESET);
-                syncVisualsToParams (true);
-            }
 
             // Publish telemetry LEDs ONLY when quantized state actually changes (0% idle UI overhead!).
             auto updateLed = [&] (int paramIdx, int val, int& prev) {
@@ -926,7 +826,7 @@ private:
     std::array<bool, kNumJacks + 4>    lastTapVal_ {};
 
     // Telemetry & background UI worker
-    std::atomic<int64_t> lastChunkLoadMs_ { 0 };
+
     std::atomic<bool> readyForHostNotify_ { false };
     std::atomic<bool> stopWorker_ { false };
     std::array<std::atomic<bool>, P_COUNT> uiDirty_ {};
@@ -941,32 +841,11 @@ private:
 };
 
 template <bool IsFx>
-inline VstIntPtr at20Dispatcher (AEffect* e, VstInt32 opcode, VstInt32 index,
-                                 VstIntPtr value, void* ptr, float opt)
-{
-    auto* plug = static_cast<AT20Plugin<IsFx>*> (mpc::detail::self (e));
-    if (plug != nullptr)
-    {
-        if (opcode == effSetChunk)
-        {
-            const VstIntPtr ok = mpc::detail::dispatcher (e, opcode, index, value, ptr, opt);
-            if (ok != 0) plug->noteChunkLoaded();
-            return ok;
-        }
-        if (opcode == effSetProgram && plug->shouldIgnorePostChunkSetProgram())
-            return 0;
-    }
-    return mpc::detail::dispatcher (e, opcode, index, value, ptr, opt);
-}
-
-template <bool IsFx>
 inline AEffect* createAT20Effect (audioMasterCallback host)
 {
     if (host != nullptr && host (nullptr, audioMasterVersion, 0, 0, nullptr, 0.0f) == 0)
         return nullptr;
     AEffect* e = mpc::detail::createEffect (new AT20Plugin<IsFx>(), host);
-    if (e != nullptr)
-        e->dispatcher = &at20Dispatcher<IsFx>;
     return e;
 }
 

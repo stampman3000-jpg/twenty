@@ -198,6 +198,8 @@ def main():
     with open(OUT_PATH, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
 
+    from xpl import factory
+    factory(presets)
     fx_count = sum(1 for p in presets if p["fxOrder"] >= 0)
     print(f"Generated {OUT_PATH}: {len(presets)} total presets ({fx_count} FX-compatible), max cables={max_cables}")
 

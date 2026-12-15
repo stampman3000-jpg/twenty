@@ -12,7 +12,7 @@ The MPC saves the identifiers from each `plugin.json`. Keep `TWNT` and `TWFX` an
 ## Layout
 
 - `dsp/` — the portable AT20V engine (`Engine.h`, `Korg35.h`, `Oscillators.h`, `PatchRouter.h`, `Fx.h`, and the rest).
-- `bridge/` — parameters, the MPC adapter (`AT20Plugin.h`), expansion bank loader (`AT20BankLoader.h`), and generated presets.
+- `bridge/` — parameters, the MPC adapter (`AT20Plugin.h`), startup state and generated test presets.
 - `plugins/at20_mpc/`, `plugins/at20_fx/` — SDK projects and skins.
 - `third_party/audio_tools` — the upstream checkout the comparison test reads. Clone with `--recurse-submodules`.
 - `tests/` — DSP validation, the upstream comparison, the CPU bench, Q-Link map validation, and the VST patchbay test.
@@ -21,16 +21,18 @@ The MPC saves the identifiers from each `plugin.json`. Keep `TWNT` and `TWFX` an
 
 ## Build and test
 
-Clone with `--recurse-submodules` and set `MPC_SDK` to an Akai MPC Plugin Builder SDK checkout containing `tools/build.py`. [Akai SDK](https://github.com/inmusic-software/mpc-plugin-builder-sdk)
+Clone with `--recurse-submodules` and set `MPC_SDK` to an Akai MPC Plugin Builder SDK v1.2 checkout containing `tools/build.py`. [Akai SDK](https://github.com/inmusic-software/mpc-plugin-builder-sdk)
 
 ```bash
 ./tools/build_all.sh
 ./tools/run_tests.sh
 ```
 
-`build_all.sh` draws skins, builds both plugins native plus ARM32 plus ARM64, and writes zips under `dist/`.
+`build_all.sh` draws skins, builds both plugins native plus ARM32, ARM64 and unsigned macOS arm64/Intel, and writes zips under `dist/`.
 
-`run_tests.sh` always compiles `tests/validate_dsp.cpp` and `tests/bench_cpu.cpp` with `clang++` into `build_tests/`. The upstream comparison runs only when `third_party/audio_tools/plugins/at20v/Source` is present. host_sim and the VST link test run only when `$MPC_SDK/.sdk-tools/host_sim` exists, and they need the native `.dylib` files from a build. A green run with those pieces missing has not checked the packaged plugin.
+`run_tests.sh` always compiles `tests/validate_dsp.cpp` and `tests/bench_cpu.cpp` with `clang++` into `build_tests/`. The upstream comparison runs only when `third_party/audio_tools/plugins/at20v/Source` is present. host_sim and the VST link test run only when `$MPC_SDK/.sdk-tools/host_sim` exists, and they need the native libraries from a build. A green run with those pieces missing has not checked the packaged plugin.
+
+Follow [the migration recipe](docs/SDK-1.2-MIGRATION.md). Build before tests. Native metadata feeds desktop.py and gen_presets.py. Keep addProgram absent, free XPL files in the Factory browser folder and private conversions under dist only. Never commit generated GUI files, previews, XPLs or WAVs. Check all SDK previews under docs/previews. Only instruments use the browser images. Check the round 64 × 64 Track Edit icon alongside the tile. Never install into desktop MPC without approval.
 
 ## Gotchas
 

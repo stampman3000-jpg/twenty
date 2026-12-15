@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0 — unreleased
+
+- Build with SDK 1.2 for both MPC generations and unsigned macOS testing. Enlarge patch controls and labels, add the instrument Track Edit icon, desktop layouts and FX knob mappings.
+- Replace built-in programs and runtime JSON scanning with Factory XPL files and an offline instrument bank converter. Preserve parameter order, state and DSP. Back up JSON expansions before updating.
+
 All notable changes to **Twenty** (`TWNT`) and **Twenty FX** (`TWFX`) are documented here.
 
 ## 1.0.3 — 2026-12-15

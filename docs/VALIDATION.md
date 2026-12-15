@@ -1,5 +1,27 @@
 # AT20 MPC & AT20 FX — Validation & CPU Benchmark Report
 
+## 1.1.0 local validation · 2026-12-15
+
+SDK v1.2 (0e1866d), Zig 0.17.1. Both builds had zero validation warnings or errors. SDK previews reported zero problems across 13 instrument and 12 effect views. The macOS bundles are unsigned and have not been installed. No device tests were performed for this version.
+
+- Q-Link tests 2/2, DSP 20/20, upstream 7/7 (100.9–130.3 dB SNR), native integration 16/16 and host_sim 19/19 instrument and 20/20 effect.
+- Compared 56 instrument and 22 effect files with the previous native programs. For each, changed volume in the old instance, saved its chunk, restored it in the new instance and sent the old program number. Zero mismatches at indices 0–133 with normalized tolerance 1e-5. This checks saved sound, routing, colours and badges. Device project loading and program-number-only recall are separate issues.
+- Two-second host_sim WAV renders from XPL parameters passed without NaN/Inf. Peak and RMS in dBFS were −2.6/−8.2 for Init, −3.9/−19.1 for Synthe Bass, −3.4/−16.9 for Hammond Organ and −2.4/−17.4 for Filter FX.
+
+### Desktop CPU comparison
+
+Three alternating runs per version on this Mac with clang++ -std=c++17 -O2, 44.1 kHz and 128 frames. Each column shows the median of the three average block times in microseconds. The median ratio across 26 scenarios was 0.9993, with no systematic regression. The DSP and benchmark sources match v1.0.3 (04da7d8). This measures the engine only. The old ARM numbers below remain historical.
+
+| Scenario | 1.0.3 | 1.1.0 |
+| --- | ---: | ---: |
+| Mono Init 2× | 9.7 | 9.9 |
+| Mono Init 4× | 19.0 | 19.3 |
+| Poly 4 with delay and reverb 2× | 37.7 | 36.5 |
+| Poly 4 with delay and reverb 4× | 69.5 | 69.8 |
+| Poly 4 × unison 2 with FX 4× | 139.0 | 140.3 |
+
+## Historical report
+
 Date: 2026-11-20  
 Upstream Reference: Audio Tools AT20V (`palmereta/audio_tools` commit `b30b959`, AT20V v1.0.7)  
 SDK: Official Akai MPC Plugin Builder SDK (`inmusic-software/mpc-plugin-builder-sdk` commit `a5949cf`)  

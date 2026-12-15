@@ -15,7 +15,7 @@ Both plugins are built from a single portable C++17 codebase using the official 
 | **Parameter / Preset / State Bridge** | `bridge/{AT20Params.h, AT20Presets.generated.h}` | 182 frozen parameters (Param 0 = harmless Main Volume; 84 automatable musical & patch params; 98 non-automatable UI/telemetry params), physical unit display formatters, and all 56 factory presets (Init + all 55 AT20V JSON presets). |
 | **MPC Host Adapter** | `bridge/AT20Plugin.h`, `plugins/{at20_mpc,at20_fx}/` | `mpc::Plugin` subclass supporting `AT20Plugin<false>` (`Twenty`, UID `TWNT`) and `AT20Plugin<true>` (`Twenty FX`, UID `TWFX`). Zero audio-thread allocations/locks, 64-sample sub-block MIDI & smoothing, host transport sync, in-place stereo audio input handling, and 30 ms background UI notifier thread. |
 | **Touchscreen Artwork & Skins** | `tools/{gen_ui_assets.py, gen_skins.py, render_preview.py}` -> `skins/` | Procedural 4×-supersampled matte-black brushed MS-20 faceplates (`1280×628`), fluted knob filmstrips, 28-frame chrome jack + coloured plug filmstrip, glowing red LEDs, knurled wheel, `TUI.json`, and `Q-Links.json`. |
-| **Validation & Benchmarks** | `tests/{validate_dsp.cpp, compare_upstream.cpp, ref_renderer.cpp, port_renderer.cpp, bench_cpu.cpp}` | Bit-exact upstream reference comparison (`0.00e+00` error), 20-check DSP & patchbay test suite, 56-preset stability sweep, and 18-scenario MPC CPU benchmark. |
+| **Validation & Benchmarks** | `tests/{validate_dsp.cpp, compare_upstream.cpp, ref_renderer.cpp, port_renderer.cpp, bench_cpu.cpp}` | Upstream reference comparison (>95 dB SNR), 20-check DSP & patchbay test suite, 56-preset stability sweep, and 26-scenario MPC CPU benchmark. |
 
 ## 3. Source-to-Feature Inventory
 
@@ -33,7 +33,7 @@ Both plugins are built from a single portable C++17 codebase using the official 
 | Polyphony (Mono..12), Unison (1–4), Drift, Spread | `Source/dsp/Engine.h` | `dsp/Engine.h` | Exact voice stealing, High/Low/Last mono priority, legato/retrigger, per-voice analog drift |
 | 4× / 8× Kaiser Half-Band Oversampling | `shared/dsp/Oversampling.h` | `dsp/Oversampling.h`, `Engine.h` | Preallocated 4× & 8× chains for zero-alloc live switching |
 | 8–20 Band Vocoder, Ping-Pong Delay, Plate Reverb | `shared/dsp/Fx.h` | `dsp/Fx.h` | Exact 4-pole TPT SVF vocoder, tempo-synced delay, Dattorro plate reverb |
-| 55 Factory Presets + Init (Normal Setting) | `assets/presets/*.json` | `bridge/AT20Presets.generated.h` | 56 VST2 built-in programs in `Twenty`; 22 audio-in/FX/self-playing programs (`Filter FX` first) in `Twenty FX` |
+| 55 Factory Presets + Init (Normal Setting) | `assets/presets/*.json` | `bridge/AT20Presets.generated.h` | 56 Factory XPL presets in `Twenty`; 22 audio-in/FX/self-playing XPL presets (`Filter FX` first) in `Twenty FX` |
 | Control Wheel & Momentary Switch | `KeyboardView.h`, `PluginProcessor.cpp` | `bridge/AT20Plugin.h` + Page 2 UI | Driven by Page 2 Wheel/Pushbutton AND MIDI Pitch Bend / CC1 / CC64 |
 
 ## 4. MPC Platform Adaptations & Documented Host Differences

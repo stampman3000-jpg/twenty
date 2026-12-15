@@ -24,7 +24,7 @@ Twenty is the instrument. Twenty FX puts the patchbay on an audio, drum or submi
   - **Vocoder** (8/12/16/20 4-pole TPT bands with formant shift, Q, sibilance, attack/release), tempo-synced ping-pong **Stereo Delay**, and Dattorro **Plate Reverb**
 - **Two Standalone MPC Plugins (ARM32 + ARM64):**
   - **`Stampman3000 - VST - Twenty`** (Instrument, UID `TWNT`): full MIDI synth with all 56 factory presets (`Init (Normal)` + all 55 AT20V presets) and selectable `Ext Audio` source (`Audio In`, `Synth Self`, `Noise`) for self-modulating ESP/Vocoder patches.
-  - **`Stampman3000 - VST - Twenty FX`** (Effect, UID `TWFX`): live stereo insert effect routing track audio directly into the ESP, `EXT SIGNAL IN`, Korg35/OTA filters, and Vocoder, with 22 FX/Vocoder/Audio-In/Self-Playing presets (`Filter FX` at Program 0).
+  - **`Stampman3000 - VST - Twenty FX`** (Effect, UID `TWFX`): live stereo insert effect routing track audio directly into the ESP, `EXT SIGNAL IN`, Korg35/OTA filters, and Vocoder, with 22 FX/Vocoder/Audio-In/Self-Playing presets (`Filter FX` by default).
 - **Three Faithful Vintage MS-20 Touchscreen Pages (`1280 × 628`):**
   1. **`SYNTH`** — Complete left-panel MS-20 synth faceplate, fluted dark rotary knobs, red `MG`/`EG1` LEDs, subtle VCA status display, and Main Volume.
   2. **`PATCH`** — Full 35-jack MS-20 patchbay preserving original socket positions & signal-flow block diagram, tap-to-patch with 6 AT20V cable colours & numbered route badges (`1`–`9`, `A`–`C`), compatible-target highlighting, integrated Direct Route Editor, Control Wheel, Momentary Switch, and complete bottom ESP section.
@@ -32,41 +32,28 @@ Twenty is the instrument. Twenty FX puts the patchbay on an audio, drum or submi
 
 ---
 
-## What's New in 1.0.3
+## 1.1.0 · Local test build
 
-- **CPU regression fix:** Fixes the CPU regression from 1.0.2 on the MPC One. Voice parameters and layout are now cached per block and the ARM32 voice code spills fewer registers. Sound is bit-exact, and all parameters and presets are unchanged.
+SDK 1.2 brings larger touch targets, a Track Edit icon for Twenty and macOS windows for both plugins in MPC 3.10.2+. Twenty also has a Program Edit panel. The FX controls on MPC Sample map to LP cutoff, LP peak and HP cutoff. Shift selects HP peak, delay mix and reverb mix.
 
----
+### Factory and expansion sounds
 
-## What's New in 1.0.2
+Choose **Factory** in the MPC preset browser for 56 instrument sounds or 22 effects. The default sounds remain Init (Normal) and Filter FX. The plugin no longer scans Twenty Banks or Content/banks for JSON. Keep the original packs. After building, convert a Twenty instrument bank containing a base and candidates or presets with params using
 
-- **Expansion preset packs:** Drop `.json` expansion packs into `<drive>/MPC Documents/Twenty Banks/` (persistent — survives plugin updates) or `<plugin folder>/Content/banks/`. Packs are appended automatically after the 56 factory presets in Twenty's preset picker, sorted by category.
-- **Safer poly/unison factory presets:** Multi-voice factory presets now default to `2×` oversampling and cap active voices (`voices × unison`) at 4 for smooth real-time playback on Gen1 MPC hardware. Mono 1-voice presets remain at `4×`, and `4×`/`8×` and 6–12 voices stay freely selectable on Page 3 (`EXT`).
-- **Accurate `±12` dial scales:** VCO 2 `PITCH` (Page 1) and Vocoder `FORMANT` (Page 3) dial artwork now reads `-12 / -6 / 0 / +6 / +12` to match their actual ±12 semitone range.
-- **Bit-exact CPU optimizations:** Silent-input ESP & upsampler skip on instrument tracks, shared per-subblock voice parameter hoisting, division-free `PlateReverb` delay taps & cached `StereoDelay` filter coefficients, lighter `setOversamplingRealtime` reset, and block-level parameter snapshots.
-- **Sounds-tab tile & state guard:** Ships with the `270 × 110` MPC Sounds-tab tile (`Plugin Skins/browser_images/soundsmode.png`) and ignores an immediate host `effSetProgram` right after `effSetChunk` so loaded chunks are not overwritten.
+```bash
+python3 tools/xpl.py dist/MyBank.json
+```
 
----
-
-## Installing Expansion Packs
-
-Twenty supports third-party and user `.json` preset packs (either single-file pack JSONs or folders of AT20V preset JSONs) with zero path-fitting across Gen1, Gen2, SD, NVMe, and Force:
-
-1. Copy the pack `.json` file (or folder) into the persistent user expansion folder on the same drive where Twenty is installed:
-   - **`<drive>/MPC Documents/Twenty Banks/`** *(recommended — survives Twenty plugin updates)*
-   - Alternatively, `<plugin folder>/Content/banks/` is also scanned (note: replacing the plugin folder during an update overwrites `Content/banks/`).
-2. **Reload the plugin** (or restart the MPC / remove and re-insert Twenty on a track) after adding or removing packs. VST2 hosts read the program list when the plugin instance is created, so new expansion presets appear immediately after the 56 factory presets on the next load.
-
----
+Copy the resulting .xpl files from dist/MyBank/ into the instrument's Presets/ directory alongside the factory files. Keep a backup outside the plugin folder and restore the files after replacing it. The converter handles Twenty parameter packs. Individual upstream AT20V knob/settings files use the factory generator.
 
 ## Install
 
 On **MPC OS 3.10.1 or later**, turn on **Enable Enhancements** and **External Plugin Support** under **Preferences → Enhancements**. You can install either plugin through the [OpenMPC Plugin Manager](https://open-mpc.github.io/install.html). [Twenty catalogue page](https://open-mpc.github.io/p/twenty.html) · [Twenty FX catalogue page](https://open-mpc.github.io/p/twenty-fx.html)
 
-For the **1.0.3** release, pick the archive for your MPC from [GitHub Releases](https://github.com/stampman3000-jpg/twenty/releases/tag/v1.0.3).
+For **1.1.0** use the local catalogue builds below. Public downloads remain at [GitHub Releases](https://github.com/stampman3000-jpg/twenty/releases).
 
-- **Gen1** uses `Twenty-1.0.3-mpc-armv7.zip` or `Twenty-FX-1.0.3-mpc-armv7.zip`.
-- **Gen2** uses `Twenty-1.0.3-mpc-aarch64.zip` or `Twenty-FX-1.0.3-mpc-aarch64.zip`.
+- **Gen1** uses `Twenty-1.1.0-mpc-armv7.zip` or `Twenty-FX-1.1.0-mpc-armv7.zip`.
+- **Gen2** uses `Twenty-1.1.0-mpc-aarch64.zip` or `Twenty-FX-1.1.0-mpc-aarch64.zip`.
 
 Unzip and copy the whole `Stampman3000 - VST - Twenty` or `Stampman3000 - VST - Twenty FX` folder from `portable/` into `VST2 Plugins` at the root of your drive. Open Twenty as an external instrument or add Twenty FX as an insert.
 
@@ -96,12 +83,7 @@ On the MPC One, the Q-Link button cycles four columns. The four knobs, left to r
 
 **Screen Mode** follows the current SYNTH, PATCH, or EXT sub-tab. Tap Connect, Unpatch, and Clear All on PATCH and adjust Delay Tone on the EXT touch panel.
 
-Version **1.0.3** keeps the exact same 182 parameters, parameter IDs, parameter order, and plugin UIDs (`TWNT` / `TWFX`) as **1.0.0**, **1.0.1** and **1.0.2**, so existing presets, saved projects, and automation remain 100% compatible:
-
-- **4-voice / `2×` poly preset change:** Applies **only** when loading a factory poly/unison preset fresh. Saved MPC projects store the full parameter state chunk (`effGetChunk`/`effSetChunk`), so a saved project using 6–12 voices or `4×`/`8×` oversampling restores its exact saved settings unchanged.
-- **`±12` dial labels:** Artwork-only update — VCO 2 `PITCH` and Vocoder `FORMANT` already operated over ±12 semitones in 1.0.0/1.0.1, so saved projects and automation sound bit-for-bit identical.
-
----
+Version **1.1.0** preserves TWNT, TWFX and all 182 parameter IDs and indices. Old full-state chunks restore edited sounds and cables in native tests. A host saving only a program number cannot restore that selection. Back up projects before testing on MPC.
 
 ## Building & Testing
 
@@ -111,14 +93,14 @@ Clone with the Audio Tools submodule (pinned at `b30b959`). Comparison tests and
 git clone --recurse-submodules https://github.com/stampman3000-jpg/twenty.git
 ```
 
-Set `MPC_SDK` to a checkout of the Akai MPC Plugin Builder SDK, then:
+Set `MPC_SDK` to the Akai MPC Plugin Builder SDK v1.2 checkout. Install Python 3.10+, Pillow and clang++. See the [migration guide](docs/SDK-1.2-MIGRATION.md) for build flags, catalogue packaging and local macOS installation.
 
 ```bash
 # Build artwork, skins, native + ARM32 + ARM64 binaries, validate & package ZIPs
 chmod +x tools/build_all.sh tools/run_tests.sh
 ./tools/build_all.sh
 
-# Run DSP validation, upstream bit-exact comparison, CPU benchmark & host_sim
+# Run DSP validation, upstream reference comparison, CPU benchmark & host_sim
 ./tools/run_tests.sh
 ```
 

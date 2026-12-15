@@ -315,7 +315,6 @@ public:
         if (patchRouter_.deserialize (data, size))
         {
             syncPatchRouterToAudioLocked();
-            syncVisualsLocked (false);
         }
     }
 

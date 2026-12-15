@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(os.environ["MPC_SDK"]) / "tools"))
@@ -23,19 +24,19 @@ def source(project, sounds, folder):
         name = re.sub(r'[/\\:*?"<>|\-]', ' ', sound["name"])
         entries.append(dict(name=" ".join(name.split()), folder=folder, values=values))
     data = {"presets": entries}
-    # Ask the real router for fan-out badges after restoring the cable chunk.
+    # Supply the derived jack frames in the chunk, preserving all host-saved values on load.
     resolved = sdk.resolve(data, desc, sdk.Report())
-    commands = "".join("BUILD " + " ".join(map(str, r["values"])) + "\n" for r in resolved)
-    host = [desc["_library"], "state"]
-    chunks = sdk.run_host_sim(host, commands)
-    rows = sdk.run_host_sim(host, chunks.replace("CHUNK ", "READ ")).splitlines()
+    commands = []
+    for r in resolved:
+        v = r["values"]
+        commands.append(" ".join(f"{int(v[i])} {int(v[i+15])}" for i in range(69, 84)))
+    helper = project / "build/jack_frames"
+    subprocess.run(["clang++", "-std=c++17", ROOT / "tools/jack_frames.cpp", "-o", helper], check=True)
+    rows = subprocess.check_output([helper], input="\n".join(commands), text=True).splitlines()
     if len(rows) != len(entries):
-        raise ValueError("incomplete host state response")
+        raise ValueError("incomplete router output")
     for entry, row in zip(entries, rows):
-        values = list(map(float, row.split()[1:]))
-        if len(values) != len(ids):
-            raise ValueError(row)
-        entry["values"].update(zip(ids[99:134], map(int, values[99:134])))
+        entry["values"].update(zip(ids[99:134], map(int, row.split()), strict=True))
     path = project / "presets" / "presets.json"
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(data, indent=2))

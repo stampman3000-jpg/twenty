@@ -2,12 +2,13 @@
 // Loads the compiled VST2 shared library via VSTPluginMain and verifies:
 //   1. Tap-to-patch UI parameter flow updates jack filmstrip visuals AND changes live DSP audio!
 //   2. Direct route editor (Connect / Unpatch / Clear All) synchronizes with the same routing graph.
-//   3. Built-in preset switching updates panel parameters, patchbay visuals, and live audio.
+//   3. XPL chunk loading updates panel parameters, patchbay visuals, and live audio.
 //   4. Full project state chunk (effGetChunk / effSetChunk) restores patch cables & parameters.
 //   5. AT20 FX processes external audio through ESP + Korg35 filters + Vocoder in-place.
 
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
@@ -73,9 +74,9 @@ static double renderNoteRms (AEffect* fx, int midiNote, int blocks, bool withAud
 
 int main (int argc, char** argv)
 {
-    if (argc < 3)
+    if (argc < 5)
     {
-        std::fprintf (stderr, "Usage: %s <at20-mpc.dylib> <at20-fx.dylib>\n", argv[0]);
+        std::fprintf (stderr, "Usage: %s <at20-mpc.dylib> <at20-fx.dylib> <sample.chunk> <init.chunk>\n", argv[0]);
         return 2;
     }
 
@@ -85,7 +86,7 @@ int main (int argc, char** argv)
         check (dl != nullptr, "Load AT20 MPC dylib");
         auto entry = reinterpret_cast<AEffect* (*)(audioMasterCallback)> (dlsym (dl, "VSTPluginMain"));
         AEffect* fx = entry (&hostCallback);
-        check (fx != nullptr && fx->numParams == 182 && fx->numPrograms == 56, "AT20 MPC has 182 params & 56 presets");
+        check (fx != nullptr && fx->numParams == 182 && fx->numPrograms == 1, "AT20 MPC has 182 params & no program bank");
 
         fx->dispatcher (fx, effSetSampleRate, 0, 0, nullptr, 44100.0f);
         fx->dispatcher (fx, effSetBlockSize, 0, 128, nullptr, 0.0f);
@@ -97,7 +98,12 @@ int main (int argc, char** argv)
         check (jvisTotalInit == 0.0f, "Init preset starts with unconnected jack visuals");
 
         // Switch to Preset 10 ("Sample & Hold" = index 10: 3 cables: pink->sh_in, mg_sq->sh_clock, sh_out->total_in)
-        fx->dispatcher (fx, effSetProgram, 0, 10, nullptr, 0.0f);
+        auto restore = [fx] (const char* path) {
+            std::ifstream file (path, std::ios::binary);
+            std::vector<char> bytes ((std::istreambuf_iterator<char> (file)), {});
+            fx->dispatcher (fx, effSetChunk, 0, bytes.size(), bytes.data(), 0);
+        };
+        restore (argv[3]);
         const float jvisShOut = fx->getParameter (fx, 99 + 22);
         const float jvisTotal = fx->getParameter (fx, 99 + 0);
         check (jvisShOut > 0.05f && std::fabs (jvisShOut - jvisTotal) < 1e-4f,
@@ -105,7 +111,7 @@ int main (int argc, char** argv)
 
         // Back to Init, test interactive tap-to-patch: tap MG_SQ_OUT (jack 9) -> tap GAIN_IN (jack 5)
         // With no note pressed, patching MG_SQ_OUT (0/+5V) into GAIN_IN opens VCA and produces audio!
-        fx->dispatcher (fx, effSetProgram, 0, 0, nullptr, 0.0f);
+        restore (argv[4]);
         const double silentRms = renderNoteRms (fx, -1, 16);
         check (silentRms < 1e-3, "Init without note or patch is silent");
 
@@ -159,8 +165,8 @@ int main (int argc, char** argv)
         check (dl != nullptr, "Load AT20 FX dylib");
         auto entry = reinterpret_cast<AEffect* (*)(audioMasterCallback)> (dlsym (dl, "VSTPluginMain"));
         AEffect* fx = entry (&hostCallback);
-        check (fx != nullptr && fx->numInputs == 2 && fx->numOutputs == 2 && fx->numPrograms == 22,
-               "AT20 FX has 2in/2out & 22 FX/Vocoder/Self presets");
+        check (fx != nullptr && fx->numInputs == 2 && fx->numOutputs == 2 && fx->numPrograms == 1,
+               "AT20 FX has 2in/2out & no program bank");
 
         fx->dispatcher (fx, effSetSampleRate, 0, 0, nullptr, 44100.0f);
         fx->dispatcher (fx, effSetBlockSize, 0, 128, nullptr, 0.0f);
@@ -169,7 +175,7 @@ int main (int argc, char** argv)
 
         char prog0[32] = {};
         fx->dispatcher (fx, effGetProgramName, 0, 0, prog0, 0.0f);
-        check (std::strcmp (prog0, "Filter FX") == 0, "AT20 FX Program 0 is Filter FX", prog0);
+        check (std::strcmp (prog0, "Default") == 0, "FX exposes only SDK placeholder", prog0);
 
         const double fxRms = renderNoteRms (fx, -1, 40, true);
         char msg[64];

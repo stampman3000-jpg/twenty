@@ -38,13 +38,15 @@ SDK 1.2 brings larger touch targets, a Track Edit icon for Twenty and macOS wind
 
 ### Factory and expansion sounds
 
-MPC reads 56 instrument sounds and 22 effects from each plugin's `Presets/` folder. `Factory` is the folder label in the XPL filenames. In Sounds mode, MPC 3.11 shows a separate Factory bank tile when a desktop expansion bank is present. The first presets are Init (Normal) and Filter FX. To bring a Twenty JSON pack forward, keep the original and convert it after building.
+MPC reads 56 instrument sounds and 22 effects from each plugin's `Presets/` folder. `Factory` is the folder label in the XPL filenames. In Sounds mode, MPC 3.11 shows a separate Factory bank tile when a desktop expansion bank is present. The first presets are Init (Normal) and Filter FX. To bring a Twenty JSON pack forward, back up the original and convert it after building. Point the converter at the banks root, one pack folder, or one JSON pack file.
 
 ```bash
-python3 tools/xpl.py dist/MyBank.json
+python3 tools/xpl.py "/path/to/MPC Documents/Twenty Banks" --out dist
+python3 tools/xpl.py "/path/to/MPC Documents/Twenty Banks/My Bank" --out dist
+python3 tools/xpl.py "/path/to/My Bank.json" --out dist
 ```
 
-Copy the resulting `.xpl` files from `dist/MyBank/` into Twenty's `Presets/` alongside the factory files. The converter numbers the pack after Factory so MPC still starts with Init. Replace the earlier pack files if you already copied an export starting at `001`. Keep a backup outside the plugin folder and restore the pack after replacing it. The converter handles Twenty parameter packs. Individual upstream AT20V knob/settings files use the factory generator. See [the migration guide](docs/SDK-1.2-MIGRATION.md#4-choose-the-preset-model) for desktop expansion bank locations.
+The converter uses the folder or filename of each pack. A root named `Twenty Banks` or `banks` is detected automatically. Pass `--banks-root` for a custom root. Copy the resulting `.xpl` files from each pack directory under `dist/` into Twenty's `Presets/` alongside the factory files. The converter numbers the pack after Factory so MPC still starts with Init. Replace the earlier pack files if you already copied an export starting at `001`. Keep a backup outside the plugin folder and restore the pack after replacing it. The converter handles Twenty parameter packs. Individual upstream AT20V knob/settings files use the factory generator. See [the migration guide](docs/SDK-1.2-MIGRATION.md#4-choose-the-preset-model) for desktop expansion bank locations.
 
 ## Install
 
@@ -57,7 +59,18 @@ For **1.1.0** use the local catalogue builds below. Public downloads remain at [
 
 Unzip and copy the whole `Stampman3000 - VST - Twenty` or `Stampman3000 - VST - Twenty FX` folder from `portable/` into `VST2 Plugins` at the root of your drive. Open Twenty as an external instrument or add Twenty FX as an insert.
 
-The full local build folder for each plugin holds both ARM libraries and both unsigned macOS bundles. Use it for desktop testing with MPC 3.10.2 or newer. Each Gen1 or Gen2 folder-only zip and each catalogue archive carries one standalone library. [Desktop testing and packaging](docs/SDK-1.2-MIGRATION.md#6-desktop-testing-and-packaging)
+## Mac desktop (advanced)
+
+Use MPC Desktop 3.10.2 or later. The 1.1.0 catalogue ZIPs carry both Mac bundles under `portable/`. You can also use either combined SDK ZIP. Copy the plugin folder into `MPC 3/VST2 Plugins` inside your Documents folder. The Apple silicon binaries have linker-generated ad-hoc signatures. The Intel binaries are unsigned. These builds have no Developer ID or notarization.
+
+If macOS blocks the downloaded plugin, remove quarantine in Terminal for plugins you trust:
+
+```sh
+xattr -dr com.apple.quarantine "<your Documents folder>/MPC 3/VST2 Plugins/Stampman3000 - VST - Twenty"
+xattr -dr com.apple.quarantine "<your Documents folder>/MPC 3/VST2 Plugins/Stampman3000 - VST - Twenty FX"
+```
+
+Then choose **Tools > Rescan 'External' Plugins** or restart MPC Desktop.
 
 ## Compatibility
 

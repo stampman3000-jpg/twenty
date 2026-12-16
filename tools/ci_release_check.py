@@ -11,6 +11,8 @@ import sys
 import tempfile
 import zipfile
 
+from catalog_desktop import MAC_KEYS, desktop_files, include_desktop
+
 OPEN_MPC_TOOLS = Path(os.environ["OPEN_MPC"]) / "tools"
 sys.path.insert(0, str(OPEN_MPC_TOOLS))
 from catalog_check import check
@@ -19,16 +21,16 @@ ARM_KEYS = {"file32", "file64"}
 LIBRARY_KEYS = ARM_KEYS | {"file", "macOS-arm64", "macOS-intel64", "windows-intel64", "windows-arm64"}
 
 
-def check_hardware_payload(path, prefix, key, binary, presets, direct=False):
+def check_payload(path, prefix, libraries, presets, binaries, direct=False):
     with zipfile.ZipFile(path) as archive:
         names = [member.filename for member in archive.infolist() if not member.is_dir()]
         payload = {name.removeprefix(prefix) for name in names if name.startswith(prefix)}
         if direct and len(payload) != len(names):
             raise SystemExit(f"{path.name}: expected just the plugin folder at the archive root")
         manifest = json.loads(archive.read(prefix + "plugin.json"))
-        libraries = {field: manifest[field] for field in LIBRARY_KEYS & manifest.keys()}
-        if libraries != {key: binary} or {name for name in payload if name.startswith("VST/")} != {binary}:
-            raise SystemExit(f"{path.name}: expected only {key} and its library in the plugin folder")
+        actual = {field: manifest[field] for field in LIBRARY_KEYS & manifest.keys()}
+        if actual != libraries or {name for name in payload if name.startswith("VST/")} != binaries:
+            raise SystemExit(f"{path.name}: unexpected libraries in the plugin folder")
         if {name for name in payload if name.startswith("Presets/")} != presets:
             raise SystemExit(f"{path.name}: unexpected preset payload")
         if any(name.endswith(".sh") or Path(name).name == ".DS_Store" for name in payload):
@@ -58,7 +60,12 @@ def package_and_check(project, repo, license_id):
         raise SystemExit(f"{name}: built plugin.json differs from source, rebuild first")
     plugin = {key: value for key, value in built.items() if key not in LIBRARY_KEYS - ARM_KEYS}
     # Open MPC copies every extra file. Stage only the hardware SDK payload.
-    with tempfile.TemporaryDirectory() as tmp:
+    dist = Path("dist")
+    dist.mkdir(exist_ok=True)
+    desktop = set(desktop_files(folder, built))
+    with tempfile.TemporaryDirectory(dir=dist) as tmp:
+        archives = Path(tmp) / "archives"
+        archives.mkdir()
         stage = Path(tmp) / folder.name
         for sub in ("Plugin Skins", "Presets"):
             shutil.copytree(folder / sub, stage / sub, ignore=shutil.ignore_patterns(".DS_Store", "*.sh"))
@@ -81,13 +88,13 @@ def package_and_check(project, repo, license_id):
         (stage / "plugin.json").write_text(json.dumps(plugin, indent=2))
         subprocess.run(
             [sys.executable, str(OPEN_MPC_TOOLS / "sdk_release.py"), str(stage),
-             "--version", version, "--id", slug.lower(), "--repo", repo, "--license", license_id, "-o", "dist"],
+             "--version", version, "--id", slug.lower(), "--repo", repo, "--license", license_id, "-o", archives],
             check=True,
         )
         for gen, keep, drop in (("Gen1", "file32", "file64"), ("Gen2", "file64", "file32")):
             manifest = dict(plugin)
             del manifest[drop]
-            path = Path("dist") / f"{slug}-{version}-{gen}.zip"
+            path = archives / f"{slug}-{version}-{gen}.zip"
             with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
                 for f in sorted(stage.rglob("*")):
                     if not f.is_file() or f == stage / plugin[drop]:
@@ -97,26 +104,30 @@ def package_and_check(project, repo, license_id):
                         z.writestr(dest, json.dumps(manifest, indent=2))
                     else:
                         z.write(f, dest)
-            check_hardware_payload(path, f"{folder.name}/", keep, plugin[keep], presets, direct=True)
+            check_payload(path, f"{folder.name}/", {keep: plugin[keep]}, presets, {plugin[keep]}, direct=True)
             print(f"OK: {path.name}")
 
-    for arch, key in (("armv7", "file32"), ("aarch64", "file64")):
-        path = Path("dist") / f"{slug}-{version}-mpc-{arch}.zip"
-        if not path.is_file():
-            raise SystemExit(f"Missing package {path}")
-        errors, warnings, release = check(
-            path, catalog=True, expect_id=slug.lower(), expect_repo=repo, require_portable=True,
-        )
-        for warning in warnings:
-            print(f"{path.name}: warning: {warning}")
-        if errors:
-            raise SystemExit(f"{path.name}: " + "\n".join(errors))
-        manifest = release["manifest"]
-        expected = ("portable", version, arch, plugin[key])
-        if (manifest["layout"], manifest["version"], manifest["arch"], manifest["so"]) != expected:
-            raise SystemExit(f"{path.name}: expected a portable {arch} package at version {version} with {plugin[key]}")
-        check_hardware_payload(path, f"{slug}-{version}/portable/{folder.name}/", key, plugin[key], presets)
-        print(f"OK: {path.name}")
+        for arch, key in (("armv7", "file32"), ("aarch64", "file64")):
+            path = archives / f"{slug}-{version}-mpc-{arch}.zip"
+            if not path.is_file():
+                raise SystemExit(f"Missing package {path}")
+            include_desktop(path, folder, built)
+            errors, warnings, release = check(
+                path, catalog=True, expect_id=slug.lower(), expect_repo=repo, require_portable=True,
+            )
+            for warning in warnings:
+                print(f"{path.name}: warning: {warning}")
+            if errors:
+                raise SystemExit(f"{path.name}: " + "\n".join(errors))
+            manifest = release["manifest"]
+            expected = ("portable", version, arch, plugin[key])
+            if (manifest["layout"], manifest["version"], manifest["arch"], manifest["so"]) != expected:
+                raise SystemExit(f"{path.name}: expected a portable {arch} package at version {version} with {plugin[key]}")
+            libraries = {key: plugin[key], **{field: built[field] for field in MAC_KEYS}}
+            check_payload(path, f"{slug}-{version}/portable/{folder.name}/", libraries, presets, {plugin[key]} | desktop)
+            print(f"OK: {path.name}")
+        for archive in sorted(archives.glob("*.zip")):
+            archive.replace(dist / archive.name)
 
     warn_about_doc_versions(repo, slug, version)
 

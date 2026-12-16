@@ -38,5 +38,5 @@ PY
     python3 "$tools/validate.py" "$project" --strict
     python3 "$tools/presets.py" check "$project"
     python3 "$tools/preview_ui.py" "$project" --out "docs/previews/${project##*/}"
-    python3 "$tools/package.py" "$project" --out dist
+    python3 "$tools/package.py" "$project" --out dist --allow-unsigned-desktop
 done

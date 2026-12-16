@@ -74,3 +74,27 @@ with tempfile.TemporaryDirectory() as tmp:
     assert other.read_text() == "User file"
     assert presets.read_xpl(output / preset_name)["plugin"]["file"] == "VST:Twenty"
     print("PASS  Converted bank follows Factory and replaces its previous export")
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    scratch = Path(tmp)
+    banks = scratch / "Twenty Banks"
+    folder = banks / "Folder Pack"
+    folder.mkdir(parents=True)
+    single = folder / "Solo.json"
+    single.write_text(json.dumps({"name": "Solo", "params": {}}))
+    (folder / "More.json").write_text(json.dumps({"presets": [{"name": "More", "params": {}}]}))
+    pack = banks / "File Pack.json"
+    pack.write_text(json.dumps({"presets": [{"name": "One", "params": {}}]}))
+
+    convert(banks, scratch / "root")
+    convert(folder, scratch / "folder")
+    convert(pack, scratch / "file")
+    convert(single, scratch / "single")
+    assert sorted(p.name for p in (scratch / "root/Folder Pack").glob("*.xpl")) == [
+        "100-Folder Pack-More.xpl", "101-Folder Pack-Solo.xpl"]
+    assert (scratch / "root/File Pack/100-File Pack-One.xpl").is_file()
+    assert (scratch / "folder/Folder Pack/101-Folder Pack-Solo.xpl").is_file()
+    assert (scratch / "file/File Pack/100-File Pack-One.xpl").is_file()
+    assert (scratch / "single/Solo/100-Solo-Solo.xpl").is_file()
+    print("PASS  Banks root, pack folder, pack file and single-preset names")

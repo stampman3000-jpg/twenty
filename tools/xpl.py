@@ -1,4 +1,5 @@
 """Generate SDK sources for factory sounds, or convert an external bank in isolation."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -69,15 +70,45 @@ def previous_exports(output, folder, manifest):
     return exports
 
 
-def convert(path, output_root=ROOT / "dist"):
+def bank_sounds(path, defaults):
     bank = json.loads(path.read_text())
-    folder = " ".join(path.stem.split())
+    presets = bank.get("candidates", bank.get("presets"))
+    if presets is None:
+        presets = [{**bank, "name": bank.get("name", path.stem)}] if "params" in bank else []
+    return [{"name": preset["name"],
+             "values": {**defaults, **bank.get("base", {}), **preset["params"]}}
+            for preset in presets]
+
+
+def pack_name(path):
+    folder = " ".join((path.name if path.is_dir() else path.stem).split())
     if not re.fullmatch(r"[\w ]+", folder) or folder.lower() == "factory":
-        raise ValueError("Use a bank filename of letters, digits, spaces or underscores")
+        raise ValueError("Use a pack name of letters, digits, spaces or underscores other than Factory")
+    return folder
+
+
+def convert(path, output_root=ROOT / "dist", *, banks_root=False):
+    packs = [path]
+    if path.is_dir() and (banks_root or path.name.casefold() in {"twenty banks", "banks"}):
+        packs = [child for child in sorted(path.iterdir()) if not child.name.startswith(".")
+                 and not child.is_symlink() and (child.is_dir() or child.suffix.lower() == ".json")]
+        if not packs:
+            raise ValueError(f"No packs in {path}")
+    names = [pack_name(pack) for pack in packs]
+    if len(set(name.casefold() for name in names)) != len(names):
+        raise ValueError(f"Duplicate pack names after filename cleanup in {path}")
+    for pack, name in zip(packs, names):
+        convert_pack(pack, output_root, name)
+
+
+def convert_pack(path, output_root, folder):
     project = ROOT / "plugins/at20_mpc"
     init = json.loads((project / "presets/presets.json").read_text())["presets"][0]["values"]
-    sounds = [{"name": p["name"], "values": {**init, **bank.get("base", {}), **p["params"]}}
-              for p in bank.get("candidates", bank.get("presets", []))]
+    files = (sorted(file for file in path.rglob("*") if file.suffix.lower() == ".json"
+                    and not file.is_symlink() and file.is_file()
+                    and not any(part.startswith(".") for part in file.relative_to(path).parts))
+             if path.is_dir() else [path])
+    sounds = [sound for file in files for sound in bank_sounds(file, init)]
     if not sounds:
         raise ValueError("The bank has no presets")
     # MPC sorts the whole filename and loads the first XPL on instantiation. Leave
@@ -88,7 +119,7 @@ def convert(path, output_root=ROOT / "dist"):
     output = output_root / folder
     if output.is_symlink():
         raise ValueError(f"The bank output must be a directory, not a symlink: {output}")
-    output.parent.mkdir(exist_ok=True)
+    output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         stage = Path(tmp)
         (stage / "plugin.json").symlink_to(project / "plugin.json")
@@ -110,4 +141,9 @@ def convert(path, output_root=ROOT / "dist"):
 
 
 if __name__ == "__main__":
-    convert(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path, help="legacy banks root, pack folder, or JSON file")
+    parser.add_argument("--out", type=Path, default=ROOT / "dist")
+    parser.add_argument("--banks-root", action="store_true", help="treat a custom directory as a banks root")
+    args = parser.parse_args()
+    convert(args.source, args.out, banks_root=args.banks_root)

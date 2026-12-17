@@ -103,22 +103,26 @@ def check_preset_values(path, expected, desc):
             raise ValueError(f"{path.name} {pid}: file has {values[pid]}, loader has {exp}")
 
 
-def write_pack(path, output, pack, first_number):
+def factory_count(project=ROOT / "plugins/at20_mpc"):
+    return len(json.loads((project / "presets/presets.json").read_text())["presets"])
+
+
+def write_pack(path, output, pack, first_number=None):
     """Write one JSON bank as flat Presets files: NNN-<pack>-<preset>.xpl."""
     folder = " ".join(str(pack).split())
     if not re.fullmatch(r"[\w ]+", folder) or folder.lower() == "factory":
         raise ValueError("Use a pack name of letters, digits, spaces or underscores other than Factory")
     project = ROOT / "plugins/at20_mpc"
-    init = json.loads((project / "presets/presets.json").read_text())["presets"][0]["values"]
+    factory_presets = json.loads((project / "presets/presets.json").read_text())["presets"]
+    init = factory_presets[0]["values"]
     sounds = bank_sounds(Path(path), init)
     if not sounds:
         raise ValueError("The bank has no presets")
-    start = int(first_number)
-    while start + len(sounds) - 1 >= start * 10:
-        start *= 10
+    min_start = len(factory_presets) + 1
+    start = min_start if first_number is None else int(first_number)
     last = start + len(sounds) - 1
-    if start < 100 or last > 99999:
-        raise ValueError("prefix must be at least 100 and leave room for the whole bank")
+    if start < min_start or last > 99999:
+        raise ValueError(f"start must be at least {min_start} and leave room for the whole bank")
     output = Path(output)
     if output.exists() or output.is_symlink():
         raise ValueError(f"choose a new export directory: {output}")
@@ -155,7 +159,7 @@ def pack_name(path):
     return folder
 
 
-def convert(path, output_root=ROOT / "dist", *, banks_root=False):
+def convert(path, output_root=ROOT / "dist", *, banks_root=False, first_number=None):
     packs = [path]
     if path.is_dir() and (banks_root or path.name.casefold() in {"twenty banks", "banks"}):
         packs = [child for child in sorted(path.iterdir()) if not child.name.startswith(".")
@@ -165,13 +169,16 @@ def convert(path, output_root=ROOT / "dist", *, banks_root=False):
     names = [pack_name(pack) for pack in packs]
     if len(set(name.casefold() for name in names)) != len(names):
         raise ValueError(f"Duplicate pack names after filename cleanup in {path}")
+    next_number = factory_count() + 1 if first_number is None else int(first_number)
     for pack, name in zip(packs, names):
-        convert_pack(pack, output_root, name)
+        count = convert_pack(pack, output_root, name, first_number=next_number)
+        next_number += count
 
 
-def convert_pack(path, output_root, folder):
+def convert_pack(path, output_root, folder, first_number=None):
     project = ROOT / "plugins/at20_mpc"
-    init = json.loads((project / "presets/presets.json").read_text())["presets"][0]["values"]
+    factory_presets = json.loads((project / "presets/presets.json").read_text())["presets"]
+    init = factory_presets[0]["values"]
     files = (sorted(file for file in path.rglob("*") if file.suffix.lower() == ".json"
                     and not file.is_symlink() and file.is_file()
                     and not any(part.startswith(".") for part in file.relative_to(path).parts))
@@ -179,11 +186,12 @@ def convert_pack(path, output_root, folder):
     sounds = [sound for file in files for sound in bank_sounds(file, init)]
     if not sounds:
         raise ValueError("The bank has no presets")
-    # MPC sorts the whole filename and loads the first XPL on instantiation. Leave
-    # 001–056 for Factory and keep all numbers this converter writes the same width.
-    first_number = 100
-    while first_number + len(sounds) - 1 >= first_number * 10:
-        first_number *= 10
+    # MPC's scrollable preset list stops at a gap in the numbers. Number on
+    # straight after Factory (001-056 -> 057+) with no gap.
+    min_start = len(factory_presets) + 1
+    start = min_start if first_number is None else int(first_number)
+    if start < min_start or start + len(sounds) - 1 > 99999:
+        raise ValueError(f"start must be at least {min_start} and leave room for the whole bank")
     output = output_root / folder
     if output.is_symlink():
         raise ValueError(f"The bank output must be a directory, not a symlink: {output}")
@@ -192,7 +200,7 @@ def convert_pack(path, output_root, folder):
         stage = Path(tmp)
         (stage / "plugin.json").symlink_to(project / "plugin.json")
         (stage / "build").symlink_to(project / "build")
-        source(stage, sounds, folder, first_number=first_number)
+        source(stage, sounds, folder, first_number=start)
         sdk.build(str(stage), str(stage))
         files = {preset.name: preset for preset in (stage / "Presets").glob("*.xpl")}
         old = previous_exports(output, folder, sdk.load_manifest(str(project)))
@@ -206,6 +214,7 @@ def convert_pack(path, output_root, folder):
         for name in old - files.keys():
             (output / name).unlink(missing_ok=True)
     print(f"{len(sounds)} presets in {output}")
+    return len(sounds)
 
 
 if __name__ == "__main__":
@@ -213,5 +222,7 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path, help="legacy banks root, pack folder, or JSON file")
     parser.add_argument("--out", type=Path, default=ROOT / "dist")
     parser.add_argument("--banks-root", action="store_true", help="treat a custom directory as a banks root")
+    parser.add_argument("--start", type=int, default=None,
+                        help="first preset number (default: right after Factory, 57; pass when stacking packs)")
     args = parser.parse_args()
-    convert(args.source, args.out, banks_root=args.banks_root)
+    convert(args.source, args.out, banks_root=args.banks_root, first_number=args.start)

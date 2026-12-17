@@ -32,7 +32,7 @@ Twenty is the instrument. Twenty FX puts the patchbay on an audio, drum or submi
 
 ---
 
-## 1.1.0 · Local test build
+## 1.1.0
 
 SDK 1.2 brings larger touch targets, a Track Edit icon for Twenty and macOS windows for both plugins in MPC 3.10.2+. Twenty also has a Program Edit panel. The FX controls on MPC Sample map to LP cutoff, LP peak and HP cutoff. Shift selects HP peak, delay mix and reverb mix.
 
@@ -40,10 +40,11 @@ SDK 1.2 brings larger touch targets, a Track Edit icon for Twenty and macOS wind
 
 MPC reads 56 instrument sounds and 22 effects from each plugin's `Presets/` folder. `Factory` is the folder label in the XPL filenames (`001-Factory-Init (Normal).xpl` and so on). Expansion banks are `.xpl` files in that same folder. The old `MPC Documents/Twenty Banks` folder is no longer read. Twenty FX has no expansion bank.
 
-The MPC sorts the whole filename and reads `NNN-Folder-Name.xpl`: the number sets the order, and the middle field is the folder it shows. Factory uses `001` upward. Give a pack `101` or higher so Init stays the startup sound and the pack name shows on each file (`101-My Bank-Warm Bass.xpl`). Copy the files into `Presets/` next to Factory. A catalogue upgrade replaces `NNN-Factory-` files and leaves every other `.xpl` in place.
+The MPC sorts the whole filename, reads `NNN-Folder-Name.xpl` (the middle field is the folder it shows), and stops its scrollable preset list at any gap in the numbers. Factory uses `001`–`056`, so the first pack starts at `057` with no gap (`057-My Bank-Warm Bass.xpl`). Pass `--start` when stacking another pack after an existing one. Copy the files into `Presets/` next to Factory. A catalogue upgrade replaces only the `.xpl` files that ship in the zip and leaves every other `.xpl` in place. Note: a future release adding factory presets would collide with pack numbers, so new factory presets should be appended at the end or packs renumbered.
 
 ```bash
-python3 tools/bank_to_xpl "My Bank.json" /tmp/twenty-bank --prefix 101 --pack "My Bank"
+python3 tools/bank_to_xpl "My Bank.json" /tmp/twenty-bank --pack "My Bank"
+python3 tools/bank_to_xpl "Second Bank.json" /tmp/twenty-bank-2 --pack "Second Bank" --start 73
 ```
 
 `tools/xpl.py` still converts a banks root, one pack folder, or one JSON file when a pack is a directory of files. Keep the original JSON outside the plugin folder.
@@ -52,7 +53,7 @@ python3 tools/bank_to_xpl "My Bank.json" /tmp/twenty-bank --prefix 101 --pack "M
 
 On **MPC OS 3.10.1 or later**, turn on **Enable Enhancements** and **External Plugin Support** under **Preferences → Enhancements**. You can install either plugin through the [OpenMPC Plugin Manager](https://open-mpc.github.io/install.html). [Twenty catalogue page](https://open-mpc.github.io/p/twenty.html) · [Twenty FX catalogue page](https://open-mpc.github.io/p/twenty-fx.html)
 
-For **1.1.0** use the local catalogue builds below. Public downloads remain at [GitHub Releases](https://github.com/stampman3000-jpg/twenty/releases).
+Download the **1.1.0** release zips from [GitHub Releases](https://github.com/stampman3000-jpg/twenty/releases).
 
 - **Gen1 (armv7)**, including MPC Live II and X SE, uses `Twenty-1.1.0-mpc-armv7.zip` or `Twenty-FX-1.1.0-mpc-armv7.zip`.
 - **Gen2 (aarch64)**, including MPC Live III and XL, uses `Twenty-1.1.0-mpc-aarch64.zip` or `Twenty-FX-1.1.0-mpc-aarch64.zip`.

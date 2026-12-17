@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory() as tmp:
     bank.write_text(json.dumps({"base": {"volume": 0.5}, "candidates": [{"name": "Preset", "params": {}}]}))
     convert(bank, output_root=scratch)
     output = scratch / "A Bank"
-    preset_name = "100-A Bank-Preset.xpl"
+    preset_name = "057-A Bank-Preset.xpl"
     assert sorted(p.name for p in output.iterdir()) == [preset_name]
     assert sorted(instrument_factory + [preset_name], key=str.lower) == instrument_factory + [preset_name]
     (output / preset_name).rename(output / "001-A Bank-Preset.xpl")
@@ -91,10 +91,11 @@ with tempfile.TemporaryDirectory() as tmp:
     convert(folder, scratch / "folder")
     convert(pack, scratch / "file")
     convert(single, scratch / "single")
+    assert sorted(p.name for p in (scratch / "root/File Pack").glob("*.xpl")) == [
+        "057-File Pack-One.xpl"]
     assert sorted(p.name for p in (scratch / "root/Folder Pack").glob("*.xpl")) == [
-        "100-Folder Pack-More.xpl", "101-Folder Pack-Solo.xpl"]
-    assert (scratch / "root/File Pack/100-File Pack-One.xpl").is_file()
-    assert (scratch / "folder/Folder Pack/101-Folder Pack-Solo.xpl").is_file()
-    assert (scratch / "file/File Pack/100-File Pack-One.xpl").is_file()
-    assert (scratch / "single/Solo/100-Solo-Solo.xpl").is_file()
+        "058-Folder Pack-More.xpl", "059-Folder Pack-Solo.xpl"]
+    assert (scratch / "folder/Folder Pack/058-Folder Pack-Solo.xpl").is_file()
+    assert (scratch / "file/File Pack/057-File Pack-One.xpl").is_file()
+    assert (scratch / "single/Solo/057-Solo-Solo.xpl").is_file()
     print("PASS  Banks root, pack folder, pack file and single-preset names")

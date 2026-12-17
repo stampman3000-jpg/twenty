@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Write one Twenty JSON bank as flat .xpl files: NNN-Pack-Preset.xpl.
 
-The MPC lists Presets/*.xpl by sorting the whole filename and reads the second
-field as the folder. Factory files are 001-Factory-.... A prefix of 101 or
-higher keeps Factory first and shows the pack name on each sound. The plugin
-does not read MPC Documents/Twenty Banks/.
+The MPC's scrollable preset list stops at a gap in the numbers, and it reads
+the second field as the folder. Factory files are 001..056, so the first pack
+starts at 057 by default with no gap. Pass --start (or --prefix) when stacking
+another pack after an existing one. The plugin does not read
+MPC Documents/Twenty Banks/.
 
-    tools/bank_to_xpl bank.json out-dir --prefix 101 --pack "My Bank"
+    tools/bank_to_xpl bank.json out-dir --pack "My Bank"
+    tools/bank_to_xpl bank2.json out-dir2 --pack "Second Bank" --start 73
 """
 import argparse
 import os
@@ -22,7 +24,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("bank", type=Path, help="one legacy JSON bank")
     parser.add_argument("out_dir", type=Path, help="new directory for the .xpl files")
-    parser.add_argument("--prefix", type=int, required=True, help="first preset number (101 or higher)")
+    parser.add_argument("--start", "--prefix", dest="start", type=int, default=None,
+                        help="first preset number (default: 57, right after Factory; pass to stack packs)")
     parser.add_argument("--pack", required=True, help="folder name written into each filename")
     args = parser.parse_args()
     if not os.environ.get("MPC_SDK"):
@@ -31,7 +34,7 @@ def main():
         parser.error(f"expected a JSON bank: {args.bank}")
     from xpl import write_pack
     try:
-        count = write_pack(args.bank, args.out_dir, args.pack, args.prefix)
+        count = write_pack(args.bank, args.out_dir, args.pack, args.start)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Twenty bank conversion failed: {error}\n")
     print(f"{count} presets in {args.out_dir}")

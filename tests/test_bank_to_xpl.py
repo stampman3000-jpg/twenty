@@ -26,16 +26,20 @@ def main():
         src.write_text(json.dumps(bank))
         out = work / "out"
         subprocess.run([sys.executable, ROOT / "tools/bank_to_xpl", src, out,
-                        "--prefix", "101", "--pack", "Demo"], check=True)
+                        "--pack", "Demo"], check=True)
         files = sorted(out.glob("*.xpl"))
-        assert [p.name for p in files] == ["101-Demo-Kept.xpl"]
+        assert [p.name for p in files] == ["057-Demo-Kept.xpl"]
         parts = presets.parse_preset_filename(files[0].stem)
-        assert parts == {"number": 101, "group": "", "folder": "Demo", "name": "Kept"}
+        assert parts == {"number": 57, "group": "", "folder": "Demo", "name": "Kept"}
         assert ["001-Factory-Init.xpl", files[0].name] == sorted(
             ["001-Factory-Init.xpl", files[0].name], key=str.lower)
         values, _ = presets.parse_chunk(presets.fxb_unwrap(presets.read_xpl(files[0])["state"])[3])
         assert abs(values["volume"] - 0.5) < 1e-4
-    print("PASS  bank_to_xpl names the pack, skips pick:false, and keeps volume")
+        out2 = work / "out2"
+        subprocess.run([sys.executable, ROOT / "tools/bank_to_xpl", src, out2,
+                        "--start", "73", "--pack", "Second"], check=True)
+        assert [p.name for p in sorted(out2.glob("*.xpl"))] == ["073-Second-Kept.xpl"]
+    print("PASS  bank_to_xpl names the pack, skips pick:false, starts at 057, and supports --start")
 
 
 if __name__ == "__main__":

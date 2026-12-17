@@ -71,13 +71,81 @@ def previous_exports(output, folder, manifest):
 
 
 def bank_sounds(path, defaults):
+    """Presets the old Twenty bank loader appended: start from Init, then base, then params.
+
+    `pick: false` is a spare and was not loaded."""
     bank = json.loads(path.read_text())
     presets = bank.get("candidates", bank.get("presets"))
     if presets is None:
         presets = [{**bank, "name": bank.get("name", path.stem)}] if "params" in bank else []
-    return [{"name": preset["name"],
-             "values": {**defaults, **bank.get("base", {}), **preset["params"]}}
-            for preset in presets]
+    sounds = []
+    for preset in presets:
+        if preset.get("pick") is False:
+            continue
+        sounds.append({"name": preset["name"],
+                       "values": {**defaults, **bank.get("base", {}), **preset.get("params", {})}})
+    return sounds
+
+
+def _close(got, expected):
+    got, expected = float(got), float(expected)
+    return abs(got - expected) <= 1e-3 * max(1.0, abs(got), abs(expected))
+
+
+def check_preset_values(path, expected, desc):
+    """Every plain value stored in an .xpl equals the values the converter asked the plugin to save."""
+    values, _ = sdk.parse_chunk(sdk.fxb_unwrap(sdk.read_xpl(path)["state"])[3])
+    ids = [p["id"] for p in desc["params"]]
+    if list(values) != ids:
+        raise ValueError(f"{path.name} does not store Twenty's parameter list")
+    for pid, exp in zip(ids, expected):
+        if not _close(values[pid], exp):
+            raise ValueError(f"{path.name} {pid}: file has {values[pid]}, loader has {exp}")
+
+
+def write_pack(path, output, pack, first_number):
+    """Write one JSON bank as flat Presets files: NNN-<pack>-<preset>.xpl."""
+    folder = " ".join(str(pack).split())
+    if not re.fullmatch(r"[\w ]+", folder) or folder.lower() == "factory":
+        raise ValueError("Use a pack name of letters, digits, spaces or underscores other than Factory")
+    project = ROOT / "plugins/at20_mpc"
+    init = json.loads((project / "presets/presets.json").read_text())["presets"][0]["values"]
+    sounds = bank_sounds(Path(path), init)
+    if not sounds:
+        raise ValueError("The bank has no presets")
+    start = int(first_number)
+    while start + len(sounds) - 1 >= start * 10:
+        start *= 10
+    last = start + len(sounds) - 1
+    if start < 100 or last > 99999:
+        raise ValueError("prefix must be at least 100 and leave room for the whole bank")
+    output = Path(output)
+    if output.exists() or output.is_symlink():
+        raise ValueError(f"choose a new export directory: {output}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        stage = Path(tmp)
+        (stage / "plugin.json").symlink_to(project / "plugin.json")
+        (stage / "build").symlink_to(project / "build")
+        source(stage, sounds, folder, first_number=start)
+        manifest = sdk.load_manifest(str(project))
+        desc = sdk.describe(str(project), manifest)
+        resolved = sdk.resolve(json.loads((stage / "presets/presets.json").read_text()), desc, sdk.Report())
+        sdk.build(str(stage), str(stage))
+        files = {preset.name: preset for preset in (stage / "Presets").glob("*.xpl")}
+        by_stem = {entry["stem"]: entry for entry in resolved}
+        if set(files) != {stem + ".xpl" for stem in by_stem}:
+            raise ValueError("the SDK wrote a different set of preset files than the bank")
+        for name, preset in files.items():
+            entry = by_stem[preset.stem]
+            parts = sdk.parse_preset_filename(preset.stem)
+            if parts["group"] or parts["folder"] != folder or parts["name"] != entry["name"]:
+                raise ValueError(f"unexpected preset filename {name}")
+            check_preset_values(preset, entry["values"], desc)
+        output.mkdir()
+        for name, preset in files.items():
+            preset.replace(output / name)
+    return len(sounds)
 
 
 def pack_name(path):

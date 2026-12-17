@@ -39,6 +39,7 @@ if [ -x "$MPC_SDK/.sdk-tools/host_sim" ]; then
   echo "== 4/5: End-to-End VST2 Patchbay & Effect Integration Test =="
   clang++ -std=c++17 -O2 -Wall -Wextra -I"$MPC_SDK/framework" "$ROOT/tests/test_vst_patchbay.cpp" -ldl -o "$BUILD_TMP/test_vst_patchbay"
   python3 "$ROOT/tests/test_xpl.py"
+  python3 "$ROOT/tests/test_bank_to_xpl.py"
   "$BUILD_TMP/test_vst_patchbay" \
     "$ROOT/plugins/at20_mpc/build/native/twenty.$ext" \
     "$ROOT/plugins/at20_fx/build/native/twenty-fx.$ext" "$BUILD_TMP/10.chunk" "$BUILD_TMP/0.chunk"

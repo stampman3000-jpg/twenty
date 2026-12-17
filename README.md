@@ -38,15 +38,15 @@ SDK 1.2 brings larger touch targets, a Track Edit icon for Twenty and macOS wind
 
 ### Factory and expansion sounds
 
-MPC reads 56 instrument sounds and 22 effects from each plugin's `Presets/` folder. `Factory` is the folder label in the XPL filenames. In Sounds mode, MPC 3.11 shows a separate Factory bank tile when a desktop expansion bank is present. The first presets are Init (Normal) and Filter FX. To bring a Twenty JSON pack forward, back up the original and convert it after building. Point the converter at the banks root, one pack folder, or one JSON pack file.
+MPC reads 56 instrument sounds and 22 effects from each plugin's `Presets/` folder. `Factory` is the folder label in the XPL filenames (`001-Factory-Init (Normal).xpl` and so on). Expansion banks are `.xpl` files in that same folder. The old `MPC Documents/Twenty Banks` folder is no longer read. Twenty FX has no expansion bank.
+
+The MPC sorts the whole filename and reads `NNN-Folder-Name.xpl`: the number sets the order, and the middle field is the folder it shows. Factory uses `001` upward. Give a pack `101` or higher so Init stays the startup sound and the pack name shows on each file (`101-My Bank-Warm Bass.xpl`). Copy the files into `Presets/` next to Factory. A catalogue upgrade replaces `NNN-Factory-` files and leaves every other `.xpl` in place.
 
 ```bash
-python3 tools/xpl.py "/path/to/MPC Documents/Twenty Banks" --out dist
-python3 tools/xpl.py "/path/to/MPC Documents/Twenty Banks/My Bank" --out dist
-python3 tools/xpl.py "/path/to/My Bank.json" --out dist
+python3 tools/bank_to_xpl "My Bank.json" /tmp/twenty-bank --prefix 101 --pack "My Bank"
 ```
 
-The converter uses the folder or filename of each pack. A root named `Twenty Banks` or `banks` is detected automatically. Pass `--banks-root` for a custom root. Copy the resulting `.xpl` files from each pack directory under `dist/` into Twenty's `Presets/` alongside the factory files. The converter numbers the pack after Factory so MPC still starts with Init. Replace the earlier pack files if you already copied an export starting at `001`. Keep a backup outside the plugin folder and restore the pack after replacing it. The converter handles Twenty parameter packs. Individual upstream AT20V knob/settings files use the factory generator. See [the migration guide](docs/SDK-1.2-MIGRATION.md#4-choose-the-preset-model) for desktop expansion bank locations.
+`tools/xpl.py` still converts a banks root, one pack folder, or one JSON file when a pack is a directory of files. Keep the original JSON outside the plugin folder.
 
 ## Install
 

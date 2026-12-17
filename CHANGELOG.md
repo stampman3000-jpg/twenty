@@ -6,6 +6,7 @@
 - Replace built-in programs and runtime JSON scanning with Factory XPL files and an offline instrument bank converter. Preserve parameter order, state and DSP. Back up JSON expansions before updating.
 - Check the shared build folder and hardware-only archives against MPC 3.11's host rules. Number converted expansions after Factory so adding a pack preserves the startup sound.
 - Include both Mac bundles in catalogue and combined SDK ZIPs. Convert legacy banks roots, single pack folders and JSON files with their own pack names.
+- Expansion banks are `.xpl` files dropped into the plugin `Presets/` folder (`tools/bank_to_xpl`, numbered after Factory). `MPC Documents/Twenty Banks` is no longer read. A catalogue upgrade replaces Factory `.xpl` files and keeps other presets in that folder.
 
 All notable changes to **Twenty** (`TWNT`) and **Twenty FX** (`TWFX`) are documented here.
 
